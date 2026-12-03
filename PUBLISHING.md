@@ -14,14 +14,16 @@ publishes nothing.
 
 ## Release configuration
 
-The repository stores no registry credential. The release job mints a GitHub
-OIDC token and exchanges it with each registry for the right to publish. It
+The release job passes no stored registry credential. It mints a GitHub OIDC
+token and exchanges it with each registry for the right to publish. It
 depends on these:
 
 1. **The `release` environment.** The release job runs in the GitHub
    environment `release`, whose deployment branches are limited to `main`, so
    GitHub starts the job only for a run on `main`. It needs no secrets and no
-   required reviewers.
+   required reviewers. Create it, with its branch limit, before the workflow
+   names it: GitHub creates a missing environment on first use, without
+   protection rules.
 2. **npm trusted publishing.** On npmjs.com, `@udibo/http-error`, Settings,
    Trusted Publisher, a GitHub Actions publisher: organization `udibo`,
    repository `http-error`, workflow filename `ci.yml`, environment `release`.
@@ -37,21 +39,35 @@ depends on these:
 3. **JSR.** The `@udibo/http-error` package in JSR's `@udibo` scope is linked to
    the GitHub repository `udibo/http-error`. The release job publishes with
    GitHub OIDC; no JSR token is stored. JSR trusts the repository, not a
-   workflow or an environment, so no job other than the release job may request
-   `id-token: write`.
+   workflow, branch, or environment, so no job other than the release job may
+   request `id-token: write`. The tests below keep that true of the workflows on
+   `main`; they cannot constrain a workflow pushed on another branch, so JSR
+   publish rights extend to everyone with write access to the repository.
 4. **The `RELEASE_ENABLED` repository variable**, set to `true`.
 
 0.12.0, the first npm release, was published with a short-lived bootstrap
 token, because npm cannot configure a trusted publisher for a package that does
-not exist yet. Later releases authenticate with the job's OIDC token only.
+not exist yet. That token was kept as the `NPM_TOKEN` Actions secret. Once a
+release has published through the trusted publisher, delete that secret
+wherever it is defined and revoke the token on npmjs.com, then set the
+package's Publishing access to require two-factor authentication and disallow
+tokens. Later releases authenticate with the job's OIDC token only.
 
 `scripts/release-config.test.ts` checks the workflow side of this: the release
-job runs in the `release` environment and no other job in any workflow does; it
-alone can mint an OIDC token; no workflow references `NPM_TOKEN`,
-`NODE_AUTH_TOKEN`, or a registry URL for `actions/setup-node` (which would
-write an `.npmrc` that `@semantic-release/npm` reads instead of exchanging the
-OIDC token); the release job takes no dependency cache; and it installs an
-exact npm of at least 11.5.1, the first with trusted publishing.
+job runs only for a push to `main`, in the `release` environment, and no other
+job in any workflow runs in an environment; it alone can mint an OIDC token,
+including through `write-all`; no workflow runs on `pull_request_target`; no
+workflow names `NPM_TOKEN`, `NODE_AUTH_TOKEN`, or a registry URL for
+`actions/setup-node` (which would write an `.npmrc` that `@semantic-release/npm`
+reads instead of exchanging the OIDC token); the release job restores no cache;
+and it installs one exact npm of at least 11.5.1, the first with trusted
+publishing. The secret check matches names literally, so it is a guard against
+mistakes, not against a deliberately obfuscated reference.
+
+semantic-release verifies npm authentication on every push to `main`, before it
+decides whether a release is due. While releases are enabled, a missing,
+misconfigured, or expired trusted publisher turns the release job red on every
+push, before anything is published.
 
 The release job pushes the release commit and tag with the job's
 `GITHUB_TOKEN`, which works because `main` has no ruleset requiring pull
@@ -79,9 +95,9 @@ same steps on Node 22, 24, and 26.
 
 - Computes the next version from the commits since the last tag.
 - Updates the version in `package.json` and `jsr.json`.
-- Publishes `dist/` to npm (`pnpm build` runs before semantic-release so npm
-  authentication is verified before anything is pushed) and the TypeScript
-  sources in `src/` to JSR.
+- Publishes `dist/` to npm (`pnpm build` runs before semantic-release because
+  npm publishes the built `dist/`) and the TypeScript sources in `src/` to
+  JSR.
 - Commits the version files, tags the release, and creates the GitHub release.
 
 A release is not a transaction across Git, npm, and JSR. If publication fails

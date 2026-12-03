@@ -12,14 +12,18 @@ interface Step {
   env?: Record<string, string>;
   with?: Record<string, unknown>;
 }
+type Permissions = Record<string, string> | "read-all" | "write-all";
 interface Job {
   needs?: string[];
+  if?: string;
   environment?: string | { name: string; url?: string };
-  permissions?: Record<string, string>;
-  steps: Step[];
+  permissions?: Permissions;
+  uses?: string;
+  steps?: Step[];
 }
 interface Workflow {
-  permissions?: Record<string, string>;
+  on: Record<string, unknown>;
+  permissions?: Permissions;
   jobs: Record<string, Job>;
 }
 
@@ -48,6 +52,14 @@ function environmentName(job: Job): string | undefined {
     : job.environment?.name;
 }
 
+function grantsIdToken(permissions: Permissions | undefined): boolean {
+  return permissions === "write-all"
+    ? true
+    : typeof permissions === "object" && permissions["id-token"] !== undefined;
+}
+
+const NPM_SELF_INSTALL = /\bnpm\s+(?:i|install|add)\b.*\snpm@/;
+
 function jobsMatching(predicate: (job: Job) => boolean): string[] {
   return workflows.flatMap(({ file, workflow }) =>
     Object.entries(workflow.jobs)
@@ -74,30 +86,53 @@ describe("release job", () => {
     expect(release.needs).toEqual(["test", "package"]);
   });
 
+  it("runs only for a push to main while releases are enabled", () => {
+    expect(release.if?.replace(/\s+/g, " ").trim()).toBe(
+      "github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.RELEASE_ENABLED == 'true'",
+    );
+  });
+
   it("mints an OIDC token for npm and JSR", () => {
-    expect(release.permissions?.["id-token"]).toBe("write");
+    expect(release.permissions).toEqual({
+      contents: "write",
+      "id-token": "write",
+      issues: "write",
+      "pull-requests": "write",
+    });
   });
 
   it("passes semantic-release no npm credential", () => {
-    const step = release.steps.find((candidate) =>
+    const step = release.steps!.find((candidate) =>
       candidate.run?.includes("semantic-release"),
     );
     expect(step?.env).toEqual({ GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" });
   });
 
   it("does not let setup-node write an .npmrc or restore a dependency cache", () => {
-    const setupNode = release.steps.find((step) =>
+    const setupNode = release.steps!.find((step) =>
       step.uses?.startsWith("actions/setup-node@"),
     );
     expect(setupNode?.with).toEqual({ "node-version": 24 });
   });
 
+  it("restores no cache in any step", () => {
+    expect(
+      release
+        .steps!.filter(
+          (step) =>
+            step.uses?.startsWith("actions/cache") ||
+            (step.with !== undefined && "cache" in step.with),
+        )
+        .map((step) => step.name ?? step.uses),
+    ).toEqual([]);
+  });
+
   it("installs an exact npm that supports trusted publishing", () => {
-    const installs = release.steps.flatMap((step) =>
+    const installs = release.steps!.flatMap((step) =>
       (step.run ?? "")
         .split("\n")
         .map((line) => line.trim())
-        .filter((line) => line.startsWith("npm install -g npm@")),
+        .filter((line) => NPM_SELF_INSTALL.test(line)),
     );
     expect(installs).toHaveLength(1);
     expect(installs[0]).toMatch(/^npm install -g npm@\d+\.\d+\.\d+$/);
@@ -118,12 +153,20 @@ describe("every workflow", () => {
   it("lets no job but the release job mint an OIDC token", () => {
     expect(
       workflows
-        .filter(({ workflow }) => workflow.permissions?.["id-token"])
+        .filter(({ workflow }) => grantsIdToken(workflow.permissions))
         .map(({ file }) => file),
     ).toEqual([]);
+    expect(jobsMatching((job) => grantsIdToken(job.permissions))).toEqual([
+      "ci.yml: release",
+    ]);
+  });
+
+  it("runs no workflow on pull_request_target", () => {
     expect(
-      jobsMatching((job) => job.permissions?.["id-token"] !== undefined),
-    ).toEqual(["ci.yml: release"]);
+      workflows
+        .filter(({ workflow }) => "pull_request_target" in workflow.on)
+        .map(({ file }) => file),
+    ).toEqual([]);
   });
 
   it("references no stored npm credential", () => {
