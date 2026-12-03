@@ -88,6 +88,7 @@ jobs:
       github.event_name == 'push'
       && github.ref == 'refs/heads/main'
       && vars.RELEASE_ENABLED == 'true'
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -102,27 +103,27 @@ jobs:
           fetch-depth: 0
       - name: Setup pnpm
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      # No `registry-url` on purpose: it makes setup-node write an .npmrc whose
+      # No registry URL on purpose: it makes setup-node write an .npmrc whose
       # auth line is a placeholder, which @semantic-release/npm then reads
-      # instead of exchanging the OIDC token.
+      # instead of exchanging the OIDC token. No dependency cache either, so
+      # the job that can publish installs only from the lockfile.
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
-          cache: pnpm
-      # npm trusted publishing (OIDC) needs npm 11.5.1 or later.
+      # npm trusted publishing (OIDC) needs npm 11.5.1 or later. Pinned so a new
+      # npm never reaches the job that holds id-token without a reviewed bump.
       - name: Ensure npm supports trusted publishing
         run: |
-          npm install -g npm@latest
+          npm install -g npm@11.21.0
           npm --version
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Build the npm package
         run: pnpm build
-      # NPM_TOKEN exists only for the first publish, before the package has a
-      # trusted publisher; delete the secret afterwards (see PUBLISHING.md).
+      # No npm secret appears here: @semantic-release/npm exchanges this job's
+      # OIDC token with the registry, and the JSR plugin does the same with JSR.
       - name: Run semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: pnpm exec semantic-release

@@ -8,42 +8,73 @@ are patch releases). While the version is 0.x, breaking changes also release a
 minor version, so a `BREAKING CHANGE` footer never produces 1.0.0 on its own.
 
 The release job in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) only
-runs when the repository variable `RELEASE_ENABLED` is `true`. Until it is set,
-merging to `main` runs the checks and publishes nothing. The first release after
-the Node migration is **0.12.0** (the migration PR is a `feat`, and `0.11.1` is
-the last tag).
+runs when the repository variable `RELEASE_ENABLED` is `true`. Setting it to
+anything else is the off switch: merging to `main` then runs the checks and
+publishes nothing.
 
-## One-time setup
+## Release configuration
 
-1. **JSR.** The `@udibo/http-error` package already exists in the `@udibo`
-   scope. In its settings on jsr.io, confirm it is linked to the GitHub
-   repository `udibo/http-error`. The release job publishes with GitHub OIDC;
-   no JSR token is stored.
-2. **npm, first publish.** The package does not exist on npm yet, and npm cannot
-   configure a trusted publisher for a package that does not exist. For the
-   first release only:
-   1. Create a granular npm access token that can publish new packages in the
-      `@udibo` scope (read and write, scoped to `@udibo/*`, short expiry).
-   2. Save it as the repository secret `NPM_TOKEN`.
-3. **Enable releases.** Set the repository variable
-   `RELEASE_ENABLED=true` (Settings, Secrets and variables, Actions, Variables,
-   or `gh variable set RELEASE_ENABLED --body true --repo udibo/http-error`).
-4. **Merge the migration PR** (squash merge with a `feat:` title). The release
-   job publishes 0.12.0 to npm (with a provenance attestation) and JSR, pushes
-   the `chore(release)` commit that updates `package.json` and `jsr.json`, tags
-   `0.12.0`, and creates the GitHub release.
-5. **npm trusted publishing.** Once the package exists on npm, open
-   npmjs.com, then `@udibo/http-error`, then Settings, then Trusted Publisher,
-   and add a GitHub Actions publisher: organization `udibo`, repository
-   `http-error`, workflow filename `ci.yml`, environment empty.
-6. **Remove the bootstrap token.** Delete the `NPM_TOKEN` repository secret and
-   revoke the token on npm. A stored token takes precedence over the OIDC
-   exchange, so leaving it in place keeps the long-lived credential alive.
-   Later releases authenticate with the job's OIDC token only.
+The release job passes no stored registry credential. It mints a GitHub OIDC
+token and exchanges it with each registry for the right to publish. It
+depends on these:
 
-If `main` gains a ruleset that requires pull requests, the release commit needs
-a bypass. Generate an SSH deploy key with write access, store the private half
-as a secret, and pass it to `actions/checkout` as `ssh-key`.
+1. **The `release` environment.** The release job runs in the GitHub
+   environment `release`, whose deployment branches are limited to `main`, so
+   GitHub starts the job only for a run on `main`. It needs no secrets and no
+   required reviewers. Create it, with its branch limit, before the workflow
+   names it: GitHub creates a missing environment on first use, without
+   protection rules.
+2. **npm trusted publishing.** On npmjs.com, `@udibo/http-error`, Settings,
+   Trusted Publisher, a GitHub Actions publisher: organization `udibo`,
+   repository `http-error`, workflow filename `ci.yml`, environment `release`.
+   npm accepts only an OIDC token minted by that workflow file in that
+   environment, so renaming either means updating the trusted publisher first.
+   npm attaches a provenance attestation to each version it publishes this way.
+   A new trusted publisher configuration that does not complete a publish
+   within 48 hours of being created
+   [expires](https://github.blog/changelog/2026-10-02-unvalidated-npm-trusted-publishing-configurations-now-expire),
+   so create or recreate one shortly before a release. Under Publishing access,
+   "Require two-factor authentication and disallow tokens" keeps any access
+   token from publishing; trusted publishing still works with it.
+3. **JSR.** The `@udibo/http-error` package in JSR's `@udibo` scope is linked to
+   the GitHub repository `udibo/http-error`. The release job publishes with
+   GitHub OIDC; no JSR token is stored. JSR trusts the repository, not a
+   workflow, branch, or environment, so no job other than the release job may
+   request `id-token: write`. The tests below keep that true of the workflows on
+   `main`; they cannot constrain a workflow pushed on another branch, so JSR
+   publish rights extend to everyone with write access to the repository.
+4. **The `RELEASE_ENABLED` repository variable**, set to `true`.
+
+0.12.0, the first npm release, was published with a short-lived bootstrap
+token, because npm cannot configure a trusted publisher for a package that does
+not exist yet. That token was kept as the `NPM_TOKEN` Actions secret. Once a
+release has published through the trusted publisher, delete that secret
+wherever it is defined and revoke the token on npmjs.com, then set the
+package's Publishing access to require two-factor authentication and disallow
+tokens. Later releases authenticate with the job's OIDC token only.
+
+`scripts/release-config.test.ts` checks the workflow side of this: the release
+job runs only for a push to `main`, in the `release` environment, and no other
+job in any workflow runs in an environment; it alone can mint an OIDC token,
+including through `write-all`; no workflow runs on `pull_request_target`; no
+workflow names `NPM_TOKEN`, `NODE_AUTH_TOKEN`, or a registry URL for
+`actions/setup-node` (which would write an `.npmrc` that `@semantic-release/npm`
+reads instead of exchanging the OIDC token); the release job restores no cache;
+and it installs one exact npm of at least 11.5.1, the first with trusted
+publishing. The secret check matches names literally, so it is a guard against
+mistakes, not against a deliberately obfuscated reference.
+
+semantic-release verifies npm authentication on every push to `main`, before it
+decides whether a release is due. While releases are enabled, a missing,
+misconfigured, or expired trusted publisher turns the release job red on every
+push, before anything is published.
+
+The release job pushes the release commit and tag with the job's
+`GITHUB_TOKEN`, which works because `main` has no ruleset requiring pull
+requests. If `main` gains one, the release commit needs a bypass: generate an
+SSH deploy key with write access, store the private half as a secret of the
+`release` environment, list deploy keys as a bypass actor, and pass the secret
+to `actions/checkout` as `ssh-key`.
 
 ## Validate locally
 
@@ -64,9 +95,9 @@ same steps on Node 22, 24, and 26.
 
 - Computes the next version from the commits since the last tag.
 - Updates the version in `package.json` and `jsr.json`.
-- Publishes `dist/` to npm (`pnpm build` runs before semantic-release so npm
-  authentication is verified before anything is pushed) and the TypeScript
-  sources in `src/` to JSR.
+- Publishes `dist/` to npm (`pnpm build` runs before semantic-release because
+  npm publishes the built `dist/`) and the TypeScript sources in `src/` to
+  JSR.
 - Commits the version files, tags the release, and creates the GitHub release.
 
 A release is not a transaction across Git, npm, and JSR. If publication fails

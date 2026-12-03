@@ -10,7 +10,11 @@ const config: ViteUserConfig = defineConfig({
     },
   },
   test: {
-    include: ["src/**/*.test.ts", "examples/**/*.test.ts"],
+    include: [
+      "src/**/*.test.ts",
+      "examples/**/*.test.ts",
+      "scripts/**/*.test.ts",
+    ],
     coverage: {
       provider: "v8",
       reporter: ["text", "lcov"],

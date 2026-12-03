@@ -1,0 +1,181 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
+
+interface Step {
+  name?: string;
+  uses?: string;
+  run?: string;
+  env?: Record<string, string>;
+  with?: Record<string, unknown>;
+}
+type Permissions = Record<string, string> | "read-all" | "write-all";
+interface Job {
+  needs?: string[];
+  if?: string;
+  environment?: string | { name: string; url?: string };
+  permissions?: Permissions;
+  uses?: string;
+  steps?: Step[];
+}
+interface Workflow {
+  on: Record<string, unknown>;
+  permissions?: Permissions;
+  jobs: Record<string, Job>;
+}
+
+const TRUSTED_PUBLISHING_MIN_NPM = "11.5.1";
+
+const workflowsDir = fileURLToPath(
+  new URL("../.github/workflows/", import.meta.url),
+);
+const workflowFiles = readdirSync(workflowsDir).filter((name) =>
+  /\.ya?ml$/.test(name),
+);
+const workflows = workflowFiles.map((file) => {
+  const text = readFileSync(join(workflowsDir, file), "utf8");
+  const code = text
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("#"))
+    .join("\n");
+  return { file, code, workflow: parse(text) as Workflow };
+});
+const ci = workflows.find(({ file }) => file === "ci.yml")!;
+const release = ci.workflow.jobs.release!;
+
+function environmentName(job: Job): string | undefined {
+  return typeof job.environment === "string"
+    ? job.environment
+    : job.environment?.name;
+}
+
+function grantsIdToken(permissions: Permissions | undefined): boolean {
+  return permissions === "write-all"
+    ? true
+    : typeof permissions === "object" && permissions["id-token"] !== undefined;
+}
+
+const NPM_SELF_INSTALL = /\bnpm\s+(?:i|install|add)\b.*\snpm@/;
+
+function jobsMatching(predicate: (job: Job) => boolean): string[] {
+  return workflows.flatMap(({ file, workflow }) =>
+    Object.entries(workflow.jobs)
+      .filter(([, job]) => predicate(job))
+      .map(([name]) => `${file}: ${name}`),
+  );
+}
+
+function compareVersions(a: string, b: string): number {
+  const [left, right] = [a, b].map((version) => version.split(".").map(Number));
+  for (let index = 0; index < 3; index++) {
+    const difference = left![index]! - right![index]!;
+    if (difference !== 0) return difference;
+  }
+  return 0;
+}
+
+describe("release job", () => {
+  it("runs in the release environment, which only main can deploy to", () => {
+    expect(environmentName(release)).toBe("release");
+  });
+
+  it("waits for the test and package jobs", () => {
+    expect(release.needs).toEqual(["test", "package"]);
+  });
+
+  it("runs only for a push to main while releases are enabled", () => {
+    expect(release.if?.replace(/\s+/g, " ").trim()).toBe(
+      "github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.RELEASE_ENABLED == 'true'",
+    );
+  });
+
+  it("mints an OIDC token for npm and JSR", () => {
+    expect(release.permissions).toEqual({
+      contents: "write",
+      "id-token": "write",
+      issues: "write",
+      "pull-requests": "write",
+    });
+  });
+
+  it("passes semantic-release no npm credential", () => {
+    const step = release.steps!.find((candidate) =>
+      candidate.run?.includes("semantic-release"),
+    );
+    expect(step?.env).toEqual({ GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" });
+  });
+
+  it("does not let setup-node write an .npmrc or restore a dependency cache", () => {
+    const setupNode = release.steps!.find((step) =>
+      step.uses?.startsWith("actions/setup-node@"),
+    );
+    expect(setupNode?.with).toEqual({ "node-version": 24 });
+  });
+
+  it("restores no cache in any step", () => {
+    expect(
+      release
+        .steps!.filter(
+          (step) =>
+            step.uses?.startsWith("actions/cache") ||
+            (step.with !== undefined && "cache" in step.with),
+        )
+        .map((step) => step.name ?? step.uses),
+    ).toEqual([]);
+  });
+
+  it("installs an exact npm that supports trusted publishing", () => {
+    const installs = release.steps!.flatMap((step) =>
+      (step.run ?? "")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => NPM_SELF_INSTALL.test(line)),
+    );
+    expect(installs).toHaveLength(1);
+    expect(installs[0]).toMatch(/^npm install -g npm@\d+\.\d+\.\d+$/);
+    const version = installs[0]!.slice("npm install -g npm@".length);
+    expect(
+      compareVersions(version, TRUSTED_PUBLISHING_MIN_NPM),
+    ).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("every workflow", () => {
+  it("runs no job but the release job in an environment", () => {
+    expect(jobsMatching((job) => environmentName(job) !== undefined)).toEqual([
+      "ci.yml: release",
+    ]);
+  });
+
+  it("lets no job but the release job mint an OIDC token", () => {
+    expect(
+      workflows
+        .filter(({ workflow }) => grantsIdToken(workflow.permissions))
+        .map(({ file }) => file),
+    ).toEqual([]);
+    expect(jobsMatching((job) => grantsIdToken(job.permissions))).toEqual([
+      "ci.yml: release",
+    ]);
+  });
+
+  it("runs no workflow on pull_request_target", () => {
+    expect(
+      workflows
+        .filter(({ workflow }) => "pull_request_target" in workflow.on)
+        .map(({ file }) => file),
+    ).toEqual([]);
+  });
+
+  it("references no stored npm credential", () => {
+    expect(
+      workflows
+        .filter(({ code }) =>
+          /NPM_TOKEN|NODE_AUTH_TOKEN|registry-url/.test(code),
+        )
+        .map(({ file }) => file),
+    ).toEqual([]);
+  });
+});
