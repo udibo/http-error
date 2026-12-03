@@ -14,8 +14,8 @@ publishes nothing.
 
 ## Release configuration
 
-The release job passes no stored registry credential. It mints a GitHub OIDC
-token and exchanges it with each registry for the right to publish. It
+The repository stores no registry credential. The release job mints a GitHub
+OIDC token and exchanges it with each registry for the right to publish. It
 depends on these:
 
 1. **The `release` environment.** The release job runs in the GitHub
@@ -47,11 +47,11 @@ depends on these:
 
 0.12.0, the first npm release, was published with a short-lived bootstrap
 token, because npm cannot configure a trusted publisher for a package that does
-not exist yet. That token was kept as the `NPM_TOKEN` Actions secret. Once a
-release has published through the trusted publisher, delete that secret
-wherever it is defined and revoke the token on npmjs.com, then set the
-package's Publishing access to require two-factor authentication and disallow
-tokens. Later releases authenticate with the job's OIDC token only.
+not exist yet. 0.12.1 was the first release through the trusted publisher.
+After it, the bootstrap token's `NPM_TOKEN` Actions secret was deleted, the
+token was revoked on npmjs.com, and the package's Publishing access was set to
+require two-factor authentication and disallow tokens. Releases authenticate
+with the job's OIDC token only.
 
 `scripts/release-config.test.ts` checks the workflow side of this: the release
 job runs only for a push to `main`, in the `release` environment, and no other
