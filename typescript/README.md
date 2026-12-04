@@ -182,9 +182,12 @@ Converts anything caught into an `HttpError`:
 
 - An `HttpError` is returned as is.
 - An `Error` with a numeric `status`, such as a framework's HTTP exception,
-  keeps its status, message, cause and any Problem Details members it carries.
+  keeps its status, message, cause, `expose`, `title`, `type`, `instance` and
+  `extensions`. Its `detail` and `headers` are not copied.
 - Any other `Error` becomes an unexposed 500 whose `cause` is that error.
-- A Problem Details object becomes the error it describes.
+- A Problem Details object becomes the error it describes. Its `detail`
+  becomes the message, so a 5xx problem's detail stays private unless you
+  expose it.
 - A `Response` is parsed as Problem Details and returns a `Promise`. A body
   that is not Problem Details gives an unexposed error with the response's
   status (500 when that is not an error status).

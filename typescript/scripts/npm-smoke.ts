@@ -166,7 +166,7 @@ const options: HttpErrorOptions<{ field: string }> = {
 const error = new HttpError(options);
 const details: ProblemDetails<{ field: string }> = error.toJSON();
 equal(details.status, 422);
-equal(details.title, "Unprocessable Entity");
+equal(details.title, "Unprocessable Content");
 equal(details.field, "email");
 ok(isHttpErrorLike(error));
 

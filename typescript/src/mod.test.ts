@@ -18,6 +18,36 @@ describe("HttpError", () => {
     expect(error.name).toBe("Invalid Grant");
   });
 
+  it("changes its title when its name is assigned, as a subclass may do", () => {
+    class NotFoundError extends HttpError {
+      constructor() {
+        super({ status: 404 });
+        this.name = "NotFoundError";
+      }
+    }
+    const error = new NotFoundError();
+    expect([error.name, error.title]).toEqual([
+      "NotFoundError",
+      "NotFoundError",
+    ]);
+  });
+
+  it("serializes an extension named __proto__ as a member", () => {
+    const extensions = JSON.parse('{"__proto__":{"admin":true}}') as Record<
+      string,
+      unknown
+    >;
+    expect(
+      JSON.parse(
+        JSON.stringify(new HttpError({ status: 400, extensions }).toJSON()),
+      ),
+    ).toEqual(
+      JSON.parse(
+        '{"status":400,"title":"Bad Request","detail":"The server cannot process the request due to a client error.","__proto__":{"admin":true}}',
+      ),
+    );
+  });
+
   it("keeps the internal message apart from the public detail", () => {
     const error = new HttpError({
       status: 500,
@@ -102,7 +132,6 @@ describe("HttpError.from", () => {
       type: "/errors/rate-limit",
       expose: false,
       extensions: { limit: 10 },
-      headers: new Headers({ "retry-after": "5" }),
     });
     const error = HttpError.from(foreign);
     expect(error.toJSON()).toEqual({
@@ -114,7 +143,30 @@ describe("HttpError.from", () => {
     });
     expect(error.message).toBe("Slow down.");
     expect(error.cause).toBe(cause);
-    expect(error.headers.get("retry-after")).toBe("5");
+  });
+
+  it("sends neither a foreign error's detail nor its headers", () => {
+    const foreign = Object.assign(new Error("internal"), {
+      status: 500,
+      detail: "pg: password authentication failed for user admin",
+      headers: new Headers({ "set-cookie": "a=b", "content-length": "999" }),
+    });
+    const error = HttpError.from(foreign);
+    expect(error.detail).toBe(
+      "The server encountered an unexpected condition.",
+    );
+    expect(Object.fromEntries(error.headers)).toEqual({
+      "content-type": "application/problem+json",
+    });
+  });
+
+  it("keeps a server problem's detail as its unexposed message", () => {
+    const error = HttpError.from({ status: 500, detail: "secret internal" });
+    expect([error.message, error.expose, error.detail]).toEqual([
+      "secret internal",
+      false,
+      "The server encountered an unexpected condition.",
+    ]);
   });
 
   it("does not take a foreign error's name as the title", () => {

@@ -145,12 +145,16 @@ function isProblemDetails(value: unknown): value is ProblemDetails {
     typeof value === "object" &&
     value !== null &&
     !Array.isArray(value) &&
-    ("status" in value || "title" in value || "type" in value)
+    ["status", "title", "type"].some(
+      (member) =>
+        (value as Record<string, unknown>)[member] !== null &&
+        (value as Record<string, unknown>)[member] !== undefined,
+    )
   );
 }
 
 function stringOrUndefined(value: unknown): string | undefined {
-  return typeof value === "string" ? value : undefined;
+  return typeof value === "string" && value !== "" ? value : undefined;
 }
 
 function fromProblemDetails<Extensions extends object>(
@@ -158,16 +162,14 @@ function fromProblemDetails<Extensions extends object>(
   fallbackStatus?: number,
 ): HttpError<Extensions> {
   const { type, status, title, detail, instance, ...extensions } = problem;
-  const text = stringOrUndefined(detail);
   return new HttpError<Extensions>({
     status: isErrorStatus(status)
       ? status
       : isErrorStatus(fallbackStatus)
         ? fallbackStatus
         : 500,
-    message: text,
+    message: stringOrUndefined(detail),
     title: stringOrUndefined(title),
-    detail: text,
     type: stringOrUndefined(type),
     instance: stringOrUndefined(instance),
     extensions: extensions as Extensions,
@@ -234,17 +236,20 @@ export class HttpError<
       get(this: HttpError<Extensions>): string {
         return this.title;
       },
+      set(this: HttpError<Extensions>, name: string): void {
+        this.title = name;
+      },
     });
     this.status = status;
-    this.title = options.title ?? defaultTitle(status);
+    this.title = options.title || defaultTitle(status);
     this.expose = options.expose ?? status < 500;
     this.detail =
       options.detail ??
       (this.expose && options.message
         ? options.message
         : defaultDetail(status));
-    if (options.type !== undefined) this.type = options.type;
-    if (options.instance !== undefined) this.instance = options.instance;
+    if (options.type) this.type = options.type;
+    if (options.instance) this.instance = options.instance;
     this.extensions = options.extensions ?? ({} as Extensions);
     this.headers = new Headers(options.headers);
     if (!this.headers.has("content-type")) {
@@ -257,9 +262,12 @@ export class HttpError<
    *
    * - An `HttpError` is returned as is.
    * - An `Error` with a numeric `status` (such as a framework's HTTP
-   *   exception) keeps its status, message and cause.
+   *   exception) keeps its status, message, cause, `expose`, `title`, `type`,
+   *   `instance` and `extensions`. Its `detail` and `headers` are not copied,
+   *   so nothing it carries reaches the client unless it is exposed.
    * - Any other `Error` becomes a 500 whose cause is that error.
-   * - A Problem Details object becomes the error it describes.
+   * - A Problem Details object becomes the error it describes; its `detail`
+   *   becomes the message, which is public only when the error is exposed.
    * - A `Response` is parsed as Problem Details, asynchronously. A body that
    *   is not Problem Details gives an unexposed error with the response's
    *   status (500 when that is not an error status).
@@ -286,7 +294,6 @@ export class HttpError<
         status,
         message: error.message,
         title: stringOrUndefined(source.title),
-        detail: stringOrUndefined(source.detail),
         type: stringOrUndefined(source.type),
         instance: stringOrUndefined(source.instance),
         expose: typeof source.expose === "boolean" ? source.expose : undefined,
@@ -294,7 +301,6 @@ export class HttpError<
           typeof source.extensions === "object" && source.extensions !== null
             ? (source.extensions as Extensions)
             : undefined,
-        headers: source.headers instanceof Headers ? source.headers : undefined,
         ...("cause" in error ? { cause: error.cause } : {}),
       });
     }
@@ -338,13 +344,20 @@ export class HttpError<
   /** The Problem Details object for this error, the JSON response body. */
   toJSON(): ProblemDetails<Extensions> {
     const json: Record<string, unknown> = {};
-    if (this.type !== undefined) json.type = this.type;
+    if (this.type) json.type = this.type;
     json.status = this.status;
     json.title = this.title;
     json.detail = this.detail;
-    if (this.instance !== undefined) json.instance = this.instance;
+    if (this.instance) json.instance = this.instance;
     for (const [key, value] of Object.entries(this.extensions)) {
-      if (!PROBLEM_DETAILS_MEMBERS.has(key)) json[key] = value;
+      if (!PROBLEM_DETAILS_MEMBERS.has(key)) {
+        Object.defineProperty(json, key, {
+          value,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      }
     }
     return json as ProblemDetails<Extensions>;
   }

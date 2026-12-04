@@ -167,7 +167,7 @@
         },
         "body": {
           "status": 422,
-          "title": "Unprocessable Entity",
+          "title": "Unprocessable Content",
           "detail": "Enter a valid email address."
         }
       }
@@ -372,6 +372,28 @@
       }
     },
     {
+      "name": "treats an empty title, type and instance as not set",
+      "input": {
+        "status": 404,
+        "title": "",
+        "type": "",
+        "instance": "",
+        "message": "No such user."
+      },
+      "expected": {
+        "status": 404,
+        "expose": true,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "status": 404,
+          "title": "Not Found",
+          "detail": "No such user."
+        }
+      }
+    },
+    {
       "name": "refuses status 399",
       "input": {
         "status": 399
@@ -442,7 +464,7 @@
       "expected": {
         "status": 422,
         "expose": true,
-        "title": "Unprocessable Entity",
+        "title": "Unprocessable Content",
         "detail": "Bad email.",
         "extensions": {}
       }
@@ -558,6 +580,122 @@
         "detail": "The server encountered an unexpected condition.",
         "extensions": {}
       }
+    },
+    {
+      "name": "hides the detail of a server problem, which is its message",
+      "input": {
+        "status": 503,
+        "body": "{\"status\":503,\"detail\":\"db-internal.local:5432 refused\"}"
+      },
+      "expected": {
+        "status": 503,
+        "expose": false,
+        "title": "Service Unavailable",
+        "detail": "The server is currently unavailable.",
+        "extensions": {}
+      }
+    },
+    {
+      "name": "hides the detail of a client problem whose response is a server error",
+      "input": {
+        "status": 500,
+        "body": "{\"detail\":\"upstream said no\"}"
+      },
+      "expected": {
+        "status": 500,
+        "expose": false,
+        "title": "Internal Server Error",
+        "detail": "The server encountered an unexpected condition.",
+        "extensions": {}
+      }
+    },
+    {
+      "name": "reads an integer-valued status written with a fraction or exponent",
+      "input": {
+        "status": 400,
+        "body": "{\"status\":4.04e2,\"detail\":\"No such user.\"}"
+      },
+      "expected": {
+        "status": 404,
+        "expose": true,
+        "title": "Not Found",
+        "detail": "No such user.",
+        "extensions": {}
+      }
+    },
+    {
+      "name": "treats a fractional status as no status",
+      "input": {
+        "status": 409,
+        "body": "{\"status\":404.5,\"detail\":\"Conflict here.\"}"
+      },
+      "expected": {
+        "status": 409,
+        "expose": true,
+        "title": "Conflict",
+        "detail": "Conflict here.",
+        "extensions": {}
+      }
+    },
+    {
+      "name": "ignores a byte-order mark before the JSON",
+      "input": {
+        "status": 404,
+        "body": "﻿{\"status\":404,\"detail\":\"No such user.\"}"
+      },
+      "expected": {
+        "status": 404,
+        "expose": true,
+        "title": "Not Found",
+        "detail": "No such user.",
+        "extensions": {}
+      }
+    },
+    {
+      "name": "treats empty title and detail strings as not set",
+      "input": {
+        "status": 404,
+        "body": "{\"status\":404,\"title\":\"\",\"detail\":\"\"}"
+      },
+      "expected": {
+        "status": 404,
+        "expose": true,
+        "title": "Not Found",
+        "detail": "The requested resource could not be found.",
+        "extensions": {}
+      }
+    },
+    {
+      "name": "treats null standard members as missing",
+      "input": {
+        "status": 404,
+        "body": "{\"status\":null,\"title\":null,\"type\":null,\"detail\":\"x\"}"
+      },
+      "expected": {
+        "status": 404,
+        "expose": false,
+        "title": "Not Found",
+        "detail": "The requested resource could not be found.",
+        "extensions": {}
+      }
+    },
+    {
+      "name": "keeps a __proto__ member as an extension",
+      "input": {
+        "status": 400,
+        "body": "{\"status\":400,\"__proto__\":{\"admin\":true}}"
+      },
+      "expected": {
+        "status": 400,
+        "expose": true,
+        "title": "Bad Request",
+        "detail": "The server cannot process the request due to a client error.",
+        "extensions": {
+          "__proto__": {
+            "admin": true
+          }
+        }
+      }
     }
   ],
   "defaults": [
@@ -598,7 +736,7 @@
     },
     {
       "status": 407,
-      "title": "Proxy Auth Required",
+      "title": "Proxy Authentication Required",
       "detail": "Proxy authentication is required."
     },
     {
@@ -673,7 +811,7 @@
     },
     {
       "status": 422,
-      "title": "Unprocessable Entity",
+      "title": "Unprocessable Content",
       "detail": "The request was well-formed but contained semantic errors."
     },
     {
