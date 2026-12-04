@@ -254,7 +254,8 @@ console.log(response.headers.get("Content-Type")); // application/problem+json
 ### Custom errors
 
 Extend `HttpError` to give a family of errors its defaults. `instanceof` works
-as usual.
+as usual. An error's `name` is its `title`, so assigning `this.name` in a
+subclass changes the title clients see; set `title` instead.
 
 ```ts
 import { HttpError, type HttpErrorOptions } from "@udibo/http-error";
