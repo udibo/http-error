@@ -10,6 +10,7 @@ import {
   commitsTouching,
   generateNotes,
   type ReleaseContext,
+  verifyRelease,
 } from "./release-paths.ts";
 
 let repo: string;
@@ -116,5 +117,28 @@ describe("generateNotes", () => {
     );
     expect(notes).toContain("fix the typescript package");
     expect(notes).not.toContain("rust feature");
+  });
+});
+
+describe("verifyRelease", () => {
+  it("refuses a release with no previous release tag", () => {
+    expect(() =>
+      verifyRelease({ paths }, { ...context("typescript"), lastRelease: {} }),
+    ).toThrow("no previous release tag");
+  });
+
+  it("allows a release after a tagged one", () => {
+    expect(() =>
+      verifyRelease(
+        { paths },
+        {
+          ...context("typescript"),
+          lastRelease: {
+            gitHead: hashes.released,
+            gitTag: "typescript-v0.12.1",
+          },
+        },
+      ),
+    ).not.toThrow();
   });
 });

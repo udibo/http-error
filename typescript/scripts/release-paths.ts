@@ -8,6 +8,9 @@
  * relative to the repository root, whose commits count; every other option is
  * passed to both of those plugins unchanged.
  *
+ * It refuses any release that has no previous release tag: a missing tag would
+ * otherwise publish 1.0.0, and a published version cannot be taken back.
+ *
  * ```json
  * ["./scripts/release-paths.ts", { "paths": ["typescript/", "conformance/"], "preset": "conventionalcommits" }]
  * ```
@@ -34,7 +37,7 @@ export interface ReleaseCommit {
 export interface ReleaseContext {
   cwd: string;
   commits: ReleaseCommit[];
-  lastRelease: { gitHead?: string };
+  lastRelease: { gitHead?: string; gitTag?: string };
   logger: { log(message: string, ...args: unknown[]): void };
 }
 
@@ -100,4 +103,18 @@ export async function generateNotes(
   context: ReleaseContext,
 ): Promise<string> {
   return await notesGenerator.generateNotes(...scoped(config, context));
+}
+
+/**
+ * semantic-release's `verifyRelease` step: throws when no previous release tag
+ * was found, before anything is published.
+ */
+export function verifyRelease(
+  _config: ReleasePathsConfig,
+  context: ReleaseContext,
+): void {
+  if (!context.lastRelease.gitTag)
+    throw new Error(
+      "release-paths: no previous release tag matches the tag format; push the last release's tag before releasing",
+    );
 }
