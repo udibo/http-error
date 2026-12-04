@@ -192,14 +192,58 @@ describe("the TypeScript package's place in the repository", () => {
     typeof plugin === "string" ? plugin : plugin[0],
   );
 
+  it("counts every file the npm and JSR packages publish and nothing they exclude", () => {
+    const paths = (releaseConfig.plugins[0]![1] as { paths: string[] }).paths;
+    const counted = (file: string): boolean =>
+      paths.some((path) =>
+        path.endsWith("/") ? file.startsWith(path) : file === path,
+      );
+    const jsr = JSON.parse(read("jsr.json")) as {
+      publish: { include: string[]; exclude: string[] };
+    };
+    const npm = JSON.parse(read("package.json")) as { files: string[] };
+    const build = JSON.parse(read("tsconfig.build.json")) as {
+      include: string[];
+      exclude: string[];
+    };
+    const published = [
+      ...jsr.publish.include,
+      ...npm.files.filter((file) => file !== "dist" && !file.startsWith("!")),
+      ...build.include.map((dir) => `${dir}/**/*.ts`),
+    ];
+    const uncounted = published.filter(
+      (pattern) =>
+        !counted(
+          `typescript/${pattern.replace("**/", "nested/").replace("*", "sample")}`,
+        ),
+    );
+    expect(uncounted).toEqual([]);
+    expect(paths).toEqual(
+      expect.arrayContaining(
+        [...jsr.publish.exclude, ...build.exclude].map(
+          (pattern) => `!typescript/${pattern}`,
+        ),
+      ),
+    );
+  });
+
   it("keeps the bare version tags of earlier releases", () => {
     expect(releaseConfig.tagFormat).toBe("${version}");
   });
 
-  it("analyzes only the commits that touch the package or the conformance suite", () => {
+  it("analyzes only the commits that change a published file", () => {
     expect(pluginNames[0]).toBe("./scripts/release-paths.ts");
     expect(releaseConfig.plugins[0]![1]).toMatchObject({
-      paths: ["typescript/", "conformance/"],
+      paths: [
+        "typescript/src/",
+        "!typescript/src/**/*.test.ts",
+        "typescript/README.md",
+        "typescript/LICENSE",
+        "typescript/package.json",
+        "typescript/jsr.json",
+        "typescript/tsconfig.json",
+        "typescript/tsconfig.build.json",
+      ],
       preset: "conventionalcommits",
     });
     expect(pluginNames).not.toContain("@semantic-release/commit-analyzer");

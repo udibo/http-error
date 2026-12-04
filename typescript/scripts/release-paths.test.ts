@@ -40,6 +40,9 @@ beforeAll(() => {
   commit("typescript", "fix: fix the typescript package", "typescript/a.ts");
   commit("vectors", "feat: add a test vector", "conformance/vectors.json");
   commit("prefix", "feat!: a sibling with a shared prefix", "typescript-old/a");
+  commit("test", "feat: test the package", "typescript/src/mod.test.ts");
+  commit("nested", "feat: test a nested module", "typescript/src/x/y.test.ts");
+  commit("source", "fix: fix the package source", "typescript/src/mod.ts");
 });
 
 afterAll(() => {
@@ -81,6 +84,34 @@ describe("commitsTouching", () => {
     expect(() => commitsTouching(cwd, [], commits)).toThrow(
       "release-paths: no paths configured",
     );
+  });
+});
+
+describe("commitsTouching with an excluding glob", () => {
+  const published = ["typescript/src/", "!typescript/src/**/*.test.ts"];
+
+  it("drops commits that change only excluded files or unlisted paths", () => {
+    const { cwd, commits } = context(
+      "vectors",
+      "typescript",
+      "test",
+      "nested",
+      "source",
+    );
+    expect(
+      commitsTouching(cwd, published, commits, hashes.released).map(
+        ({ hash }) => hash,
+      ),
+    ).toEqual([hashes.source]);
+  });
+
+  it("releases nothing for a feature that changes only tests and vectors", async () => {
+    expect(
+      await analyzeCommits(
+        { paths: published, preset: "conventionalcommits" },
+        context("vectors", "test", "nested"),
+      ),
+    ).toBeNull();
   });
 });
 

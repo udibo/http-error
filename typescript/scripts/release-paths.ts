@@ -1,18 +1,21 @@
 /**
  * A semantic-release plugin that releases this package only for the commits
- * that touch its own paths. The repository holds one package per language, so
- * a commit to another language's directory must not release this one.
+ * that change a file it publishes. The repository holds one package per
+ * language, plus tests, tooling and shared conformance vectors that ship in no
+ * package, so a commit that changes only those must not release this one.
  *
  * Use it in place of `@semantic-release/commit-analyzer` and
- * `@semantic-release/release-notes-generator`. `paths` lists the directories,
- * relative to the repository root, whose commits count; every other option is
- * passed to both of those plugins unchanged.
+ * `@semantic-release/release-notes-generator`. `paths` lists the files and
+ * directories, relative to the repository root, whose commits count; an entry
+ * starting with `!` is a glob that excludes matching files, such as tests
+ * inside a counted directory. Every other option is passed to both of those
+ * plugins unchanged.
  *
  * It refuses any release that has no previous release tag: a missing tag would
  * otherwise publish 1.0.0, and a published version cannot be taken back.
  *
  * ```json
- * ["./scripts/release-paths.ts", { "paths": ["typescript/", "conformance/"], "preset": "conventionalcommits" }]
+ * ["./scripts/release-paths.ts", { "paths": ["typescript/src/", "!typescript/src/*.test.ts"], "preset": "conventionalcommits" }]
  * ```
  *
  * @module
@@ -43,7 +46,7 @@ export interface ReleaseContext {
 
 /**
  * Returns the commits, in their original order, that change a file under one
- * of `paths` (relative to the repository root).
+ * of `paths` (relative to the repository root) that no `!` glob excludes.
  */
 export function commitsTouching<Commit extends ReleaseCommit>(
   cwd: string,
@@ -61,7 +64,11 @@ export function commitsTouching<Commit extends ReleaseCommit>(
       "HEAD",
       ...(since === undefined ? [] : [`^${since}`]),
       "--",
-      ...paths.map((path) => `:(top)${path}`),
+      ...paths.map((path) =>
+        path.startsWith("!")
+          ? `:(top,glob,exclude)${path.slice(1)}`
+          : `:(top)${path}`,
+      ),
     ],
     { cwd, encoding: "utf8" },
   );
