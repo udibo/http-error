@@ -8,10 +8,9 @@ are patch releases). While the version is 0.x, breaking changes also release a
 minor version, so a `BREAKING CHANGE` footer never produces 1.0.0 on its own.
 
 The package lives in the repository's `typescript/` directory, and every
-command below runs from there. Releases are tagged `typescript-v<version>`
-(`typescript-v0.12.1` marks the last release made from the repository root, whose
-tags were the bare version), so each language's package keeps its own version
-line. Only commits that touch `typescript/` or `conformance/` count toward a
+command below runs from there. Releases are still tagged with the bare version
+(`0.12.1`); a language prefix waits until a second package releases from this
+repository, matching `udibo/oauth2`. Only commits that touch `typescript/` or `conformance/` count toward a
 release: `scripts/release-paths.ts` filters the commits before
 `@semantic-release/commit-analyzer` and `@semantic-release/release-notes-generator`
 see them, so a commit to another language's package releases nothing here.
@@ -107,7 +106,7 @@ same steps on Node 22, 24, and 26.
 - Publishes `dist/` to npm (`pnpm build` runs before semantic-release because
   npm publishes the built `dist/`) and the TypeScript sources in `src/` to
   JSR.
-- Commits the version files, tags the release `typescript-v<version>`, and
+- Commits the version files, tags the release with its version, and
   creates the GitHub release.
 
 A release is not a transaction across Git, npm, and JSR. If publication fails

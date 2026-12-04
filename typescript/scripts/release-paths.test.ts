@@ -111,8 +111,8 @@ describe("generateNotes", () => {
       {
         ...context("rust", "typescript"),
         options: { repositoryUrl: "https://github.com/udibo/http-error" },
-        lastRelease: { gitHead: hashes.released, gitTag: "typescript-v0.12.1" },
-        nextRelease: { gitTag: "typescript-v0.12.2", version: "0.12.2" },
+        lastRelease: { gitHead: hashes.released, gitTag: "0.12.1" },
+        nextRelease: { gitTag: "0.12.2", version: "0.12.2" },
       } as ReleaseContext,
     );
     expect(notes).toContain("fix the typescript package");
@@ -135,7 +135,7 @@ describe("verifyRelease", () => {
           ...context("typescript"),
           lastRelease: {
             gitHead: hashes.released,
-            gitTag: "typescript-v0.12.1",
+            gitTag: "0.12.1",
           },
         },
       ),

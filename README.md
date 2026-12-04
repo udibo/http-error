@@ -8,8 +8,7 @@ package per language.
 | ---------------------------- | --------------------------------------------------------------------------------------------------------- |
 | [`typescript/`](typescript/) | [`@udibo/http-error`](typescript/README.md) on [npm](https://www.npmjs.com/package/@udibo/http-error) and [JSR](https://jsr.io/@udibo/http-error) |
 
-Each package is versioned, tagged (`<language>-v<version>`) and released on its
-own. `conformance/` will hold the test vectors every package must pass, so the
+Each package is versioned and released on its own. `conformance/` will hold the test vectors every package must pass, so the
 languages produce the same Problem Details for the same error.
 
 ## License

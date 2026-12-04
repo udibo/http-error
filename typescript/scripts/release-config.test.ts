@@ -192,8 +192,8 @@ describe("the TypeScript package's place in the repository", () => {
     typeof plugin === "string" ? plugin : plugin[0],
   );
 
-  it("tags releases with the language prefix", () => {
-    expect(releaseConfig.tagFormat).toBe("typescript-v${version}");
+  it("keeps the bare version tags of earlier releases", () => {
+    expect(releaseConfig.tagFormat).toBe("${version}");
   });
 
   it("analyzes only the commits that touch the package or the conformance suite", () => {
