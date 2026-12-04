@@ -1,0 +1,5 @@
+# Cargo 1.100+ skips crate versions younger than this when it resolves, matching
+# the TypeScript package's pnpm `minimumReleaseAge`. `scripts/release-age.ts`
+# enforces the same age on every version already in Cargo.lock.
+[registry]
+global-min-publish-age = "3 days"
