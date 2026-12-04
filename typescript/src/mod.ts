@@ -1,11 +1,26 @@
-import { STATUS_CODE, STATUS_TEXT, type StatusCode } from "./status.ts";
-
 /**
- * Default user-friendly messages for HTTP error status codes.
- * These are only used when expose is false and no exposedMessage was explicitly set.
+ * Errors that carry an HTTP status and serialize as
+ * [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) Problem Details.
+ *
+ * An {@link HttpError} is data: a status, the Problem Details members (`type`,
+ * `title`, `detail`, `instance` and extensions), response headers, and
+ * whether its message is safe to show. The vectors in the repository's
+ * `conformance/` directory pin how that data serializes, so every language's
+ * package produces the same response.
+ *
+ * @example
+ * ```ts
+ * import { HttpError } from "@udibo/http-error";
+ *
+ * const error = new HttpError({ status: 404, message: "No such user." });
+ * error.toJSON(); // { status: 404, title: "Not Found", detail: "No such user." }
+ * ```
+ *
+ * @module
  */
-const DEFAULT_EXPOSED_MESSAGES: Partial<Record<number, string>> = {
-  // 4xx Client Errors
+import { STATUS_TEXT, type StatusCode } from "./status.ts";
+
+const DEFAULT_DETAILS: Partial<Record<number, string>> = {
   400: "The server cannot process the request due to a client error.",
   401: "Authentication is required to access this resource.",
   402: "Payment is required to access this resource.",
@@ -35,7 +50,6 @@ const DEFAULT_EXPOSED_MESSAGES: Partial<Record<number, string>> = {
   429: "Too many requests have been sent in a given amount of time.",
   431: "The request headers are too large.",
   451: "The resource is unavailable for legal reasons.",
-  // 5xx Server Errors
   500: "The server encountered an unexpected condition.",
   501: "The server does not support the functionality required.",
   502: "The server received an invalid response from an upstream server.",
@@ -49,447 +63,215 @@ const DEFAULT_EXPOSED_MESSAGES: Partial<Record<number, string>> = {
   511: "Network authentication is required to access this resource.",
 };
 
-/**
- * Gets the default exposed message for a given HTTP error status code.
- * Falls back to generic client/server error messages for unknown status codes.
- */
-function defaultExposedMessageForStatus(status: number): string {
+const PROBLEM_DETAILS_MEMBERS: ReadonlySet<string> = new Set([
+  "type",
+  "status",
+  "title",
+  "detail",
+  "instance",
+]);
+
+function defaultTitle(status: number): string {
   return (
-    DEFAULT_EXPOSED_MESSAGES[status] ??
+    STATUS_TEXT[status as StatusCode] ??
+    (status < 500 ? "Unknown Client Error" : "Unknown Server Error")
+  );
+}
+
+function defaultDetail(status: number): string {
+  return (
+    DEFAULT_DETAILS[status] ??
     (status < 500 ? "A client error occurred." : "A server error occurred.")
   );
 }
 
-/** Options for initializing an HttpError. */
-export interface HttpErrorOptions<
-  Extensions extends object = Record<string, unknown>,
-> extends ErrorOptions {
-  /** The name of the error. The default value is based on error status. This will be the default value for the `title` property in the response body. */
-  name?: string;
-  /** The message of the error. This will be the default value for the `detail` property in the response body. */
-  message?: string;
-  /** The HTTP status associated with the error. Defaults to 500. */
-  status?: number;
-  /** The HTTP status text associated with the error. */
-  statusText?: string;
-  /**
-   * Determines if the error detail should be exposed in the response.
-   * Defaults to true for client error statuses and false for server error statuses.
-   */
-  expose?: boolean;
-  /**
-   * The cause of the error. This is never exposed in the response.
-   */
-  cause?: unknown;
-  /**
-   * The type of the error is a URI reference that identifies the problem type.
-   */
-  type?: string;
-  /**
-   * The instance of the error is a URI reference that identifies the specific occurrence of the problem.
-   */
-  instance?: string;
-  /**
-   * Additional data to send in the response.
-   */
-  extensions?: Extensions;
-  /**
-   * The headers to send in the response. The content-type will default to application/problem+json unless otherwise specified in the headers.
-   */
-  headers?: Headers | Record<string, string>;
-  /**
-   * The message to expose in the response. This is used in toJSON() as the `detail` field.
-   * If not provided:
-   * - When expose is true and message exists, exposedMessage defaults to message
-   * - Otherwise, exposedMessage defaults to a generic message for the status code
-   * This allows you to have detailed internal error messages while showing safe, user-friendly messages to clients.
-   */
-  exposedMessage?: string;
+function isErrorStatus(status: unknown): status is number {
+  return (
+    typeof status === "number" &&
+    Number.isInteger(status) &&
+    status >= 400 &&
+    status <= 599
+  );
 }
 
-interface ProblemDetailsBase {
+/** The data an {@link HttpError} is made from. Every member is optional. */
+export interface HttpErrorOptions<
+  Extensions extends object = Record<string, unknown>,
+> {
+  /** The HTTP status, an integer from 400 to 599. Defaults to 500. */
+  status?: number;
+  /**
+   * The error's internal message, for logs. It becomes the public `detail`
+   * only when the error is exposed and no `detail` is given.
+   */
+  message?: string;
+  /** A short summary of the problem type. Defaults to the status's reason phrase. */
+  title?: string;
+  /**
+   * The explanation sent to the client. Always public when given; otherwise
+   * the message when exposed, else a generic sentence for the status.
+   */
+  detail?: string;
+  /** A URI reference that identifies the problem type. */
+  type?: string;
+  /** A URI reference that identifies this occurrence of the problem. */
+  instance?: string;
+  /** Extra Problem Details members. Keys named after a standard member are not serialized. */
+  extensions?: Extensions;
+  /** Response headers. `content-type` defaults to `application/problem+json`. */
+  headers?: Headers | Record<string, string>;
+  /** Whether the message is safe to show the client. Defaults to `true` for 4xx and `false` for 5xx. */
+  expose?: boolean;
+  /** The error that caused this one, as on `Error`. */
+  cause?: unknown;
+}
+
+/**
+ * An RFC 9457 Problem Details object: the standard members plus any
+ * extension members.
+ */
+export type ProblemDetails<
+  Extensions extends object = Record<string, unknown>,
+> = {
   type?: string;
   status?: number;
   title?: string;
   detail?: string;
   instance?: string;
-}
+} & Extensions;
 
-export type ProblemDetails<
-  Extensions extends object = Record<string, unknown>,
-> = ProblemDetailsBase & Extensions;
-
-function isProblemDetails<Extensions extends object = Record<string, unknown>>(
-  value: unknown,
-): value is ProblemDetails<Extensions> {
+function isProblemDetails(value: unknown): value is ProblemDetails {
   return (
     typeof value === "object" &&
     value !== null &&
-    ("status" in value || "title" in value || "type" in value)
+    !Array.isArray(value) &&
+    ["status", "title", "type"].some(
+      (member) =>
+        (value as Record<string, unknown>)[member] !== null &&
+        (value as Record<string, unknown>)[member] !== undefined,
+    )
   );
 }
 
-/**
- * Converts HttpError arguments to an options object.
- * Prioritizing status and message arguments over status and message options.
- *
- * This function is useful for creating custom error classes that extend HttpError.
- *
- * ```ts
- * import {
- *   HttpError,
- *   type HttpErrorOptions,
- *   optionsFromArgs,
- * } from "@udibo/http-error";
- *
- * class CustomError extends HttpError {
- *   constructor(
- *     status?: number,
- *     message?: string,
- *     options?: HttpErrorOptions,
- *   );
- *   constructor(status?: number, options?: HttpErrorOptions);
- *   constructor(message?: string, options?: HttpErrorOptions);
- *   constructor(options?: HttpErrorOptions);
- *   constructor(
- *     statusOrMessageOrOptions?: number | string | HttpErrorOptions,
- *     messageOrOptions?: string | HttpErrorOptions,
- *     options?: HttpErrorOptions,
- *   ) {
- *     const init = optionsFromArgs(
- *       statusOrMessageOrOptions,
- *       messageOrOptions,
- *       options,
- *     );
- *     super({ name: "CustomError", status: 420, ...init });
- *   }
- * }
- * ```
- *
- * @param statusOrMessageOrOptions - The status, message, or options.
- * @param messageOrOptions - The message or options.
- * @param options - The options.
- * @returns The options object.
- */
-function optionsFromArgs<Extensions extends object = Record<string, unknown>>(
-  statusOrMessageOrOptions?: number | string | HttpErrorOptions<Extensions>,
-  messageOrOptions?: string | HttpErrorOptions<Extensions>,
-  options?: HttpErrorOptions<Extensions>,
-): HttpErrorOptions<Extensions> {
-  let status: number | undefined = undefined;
-  let message: string | undefined = undefined;
-  let init: HttpErrorOptions<Extensions> | undefined = options;
+function stringOrUndefined(value: unknown): string | undefined {
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
 
-  if (typeof statusOrMessageOrOptions === "number") {
-    status = statusOrMessageOrOptions;
-    if (typeof messageOrOptions === "string") {
-      message = messageOrOptions;
-    } else if (messageOrOptions) {
-      init = messageOrOptions;
-      message = init?.message;
-    }
-  } else if (typeof statusOrMessageOrOptions === "string") {
-    message = statusOrMessageOrOptions;
-    init = messageOrOptions as HttpErrorOptions<Extensions> | undefined;
-    status = init?.status ?? status;
-  } else if (typeof messageOrOptions === "string") {
-    message = messageOrOptions;
-  } else if (!init) {
-    init = messageOrOptions ? messageOrOptions : statusOrMessageOrOptions;
-    status = init?.status ?? status;
-    message = init?.message;
-  }
-
-  return { ...init, status, message };
+function fromProblemDetails<Extensions extends object>(
+  problem: ProblemDetails,
+  fallbackStatus?: number,
+): HttpError<Extensions> {
+  const { type, status, title, detail, instance, ...extensions } = problem;
+  return new HttpError<Extensions>({
+    status: isErrorStatus(status)
+      ? status
+      : isErrorStatus(fallbackStatus)
+        ? fallbackStatus
+        : 500,
+    message: stringOrUndefined(detail),
+    title: stringOrUndefined(title),
+    type: stringOrUndefined(type),
+    instance: stringOrUndefined(instance),
+    extensions: extensions as Extensions,
+  });
 }
 
 /**
- * Gets the human-readable name for a given HTTP error status code.
- * Returns names with spaces (e.g., "Bad Request", "Not Found").
- */
-function errorNameForStatus(status: number): string {
-  if (STATUS_TEXT[status as StatusCode]) {
-    return STATUS_TEXT[status as StatusCode];
-  }
-  return status < 500 ? "Unknown Client Error" : "Unknown Server Error";
-}
-
-/**
- * Checks if a name matches the old error name format for a given status.
- * The old format was "{StatusText}Error" (e.g., "BadRequestError" for 400).
- * This is used to convert old-format names to the new human-readable format
- * when processing errors from other frameworks.
- */
-function matchesOldNameFormat(
-  name: string | undefined,
-  status: number,
-): boolean {
-  if (!name) return false;
-  const statusText = STATUS_TEXT[status as StatusCode];
-  if (!statusText) return false;
-  const oldFormat = statusText.replace(/\W/g, "") + "Error";
-  return name === oldFormat;
-}
-
-/**
- * An error for an HTTP request.
+ * An error with an HTTP status that serializes as RFC 9457 Problem Details.
  *
- * This class can be used on its own to create any HttpError. It has a few
- * different call signatures you can use. The 4 examples below would throw the same
- * error.
+ * Throw it from a handler and turn it into a response with
+ * {@link HttpError.getResponse}, or convert anything caught with
+ * {@link HttpError.from}. Its `name` is its `title`, so logs read
+ * `Not Found: No such user.`.
  *
+ * @example
  * ```ts
  * import { HttpError } from "@udibo/http-error";
  *
- * throw new HttpError(404, "file not found");
- * throw new HttpError(404, { message: "file not found" });
- * throw new HttpError("file not found", { status: 404 });
- * throw new HttpError({ status: 404, message: "file not found" });
- * ```
- *
- * You can also include a cause in the optional options argument for it like you
- * can with regular errors.
- *
- * ```ts
- * import { HttpError } from "@udibo/http-error";
- *
- * throw new HttpError(404, "file not found", { cause: error });
- * ```
- *
- * All HttpError objects have a status associated with them. If a status is not
- * provided it will default to 500. The expose property will default to true for
- * client error status and false for server error status. You can override the
- * default behavior by setting the expose property on the options argument.
- *
- * For all known HTTP error status codes, a name will be generated for them. For
- * example, the name of an HttpError with the 404 status would be NotFoundError. If
- * the name is not known for an HTTP error status code, it will default to
- * UnknownClientError or UnknownServerError.
- *
- * ```ts
- * import { HttpError } from "@udibo/http-error";
- *
- * const error = new HttpError(404, "file not found");
- * console.log(error.toString()); // NotFoundError: file not found
- * ```
- *
- * If you would like to extend the HttpError class, you can pass your own error
- * name in the options.
- *
- * ```ts
- * import { HttpError, type HttpErrorOptions } from "@udibo/http-error";
- *
- * class CustomError extends HttpError {
- *   constructor(
- *     message?: string,
- *     options?: HttpErrorOptions,
- *   ) {
- *     super(message, { name: "CustomError", status: 420, ...options });
- *   }
- * }
- * ```
- *
- * If you'd like the arguments to match the parent HttpError classes call
- * signature, you can make use of the optionsFromArgs function. It will prioritize
- * the status / message arguments over status / message options.
- *
- * ```ts
- * import {
- *   HttpError,
- *   type HttpErrorOptions,
- *   optionsFromArgs,
- * } from "@udibo/http-error";
- *
- * class CustomError extends HttpError {
- *   constructor(
- *     status?: number,
- *     message?: string,
- *     options?: HttpErrorOptions,
- *   );
- *   constructor(status?: number, options?: HttpErrorOptions);
- *   constructor(message?: string, options?: HttpErrorOptions);
- *   constructor(options?: HttpErrorOptions);
- *   constructor(
- *     statusOrMessageOrOptions?: number | string | HttpErrorOptions,
- *     messageOrOptions?: string | HttpErrorOptions,
- *     options?: HttpErrorOptions,
- *   ) {
- *     const init = optionsFromArgs(
- *       statusOrMessageOrOptions,
- *       messageOrOptions,
- *       options,
- *     );
- *     super({ name: "CustomError", status: 420, ...init });
- *   }
- * }
- * ```
- *
- * The HttpError class also provides `toJSON()` and `getResponse()` methods to
- * convert errors into RFC 9457 Problem Details objects or Response objects,
- * respectively. This makes it easy to return standardized error responses from
- * your HTTP APIs.
- *
- * ```ts
- * import { HttpError } from "@udibo/http-error";
- *
- * const error = new HttpError(403, "Access denied", {
- *   type: "/errors/forbidden",
- *   instance: "/docs/123/edit",
- *   extensions: { accountId: "user-abc" },
+ * throw new HttpError({
+ *   status: 400,
+ *   message: "Invalid input",
+ *   type: "/errors/validation",
+ *   extensions: { field: "email" },
  * });
- *
- * // Get Problem Details object
- * const problemDetails = error.toJSON();
- * console.log(problemDetails);
- * // Output:
- * // {
- * //   accountId: "user-abc",
- * //   status: 403,
- * //   title: "ForbiddenError",
- * //   detail: "Access denied",
- * //   type: "/errors/forbidden",
- * //   instance: "/docs/123/edit"
- * // }
- *
- * // Get a Response object
- * const response = error.getResponse();
- * console.log(response.status); // 403
- * response.json().then(body => console.log(body)); // Same as problemDetails
  * ```
- *
- * @typeparam Extensions - Other data associated with the error that will be included in the error response.
- * @param status - The HTTP status associated with the error.
- * @param message - The message associated with the error.
- * @param options - Other data associated with the error.
- * @returns An HttpError object.
  */
 export class HttpError<
   Extensions extends object = Record<string, unknown>,
 > extends Error {
-  /**
-   * The HTTP status associated with the error.
-   * Must be a client or server error status. Defaults to 500.
-   */
+  /** The HTTP status, from 400 to 599. */
   status: number;
-  /** The HTTP status text associated with the error. */
-  statusText?: string;
-  /**
-   * Determines if the error detail should be exposed in the response.
-   * Defaults to true for client error statuses and false for server error statuses.
-   */
-  expose?: boolean;
-  /**
-   * The type of the error is a URI reference that identifies the problem type.
-   */
+  /** A short summary of the problem type. */
+  title: string;
+  /** The explanation sent to the client; safe to render. */
+  detail: string;
+  /** A URI reference that identifies the problem type. */
   type?: string;
-  /**
-   * The instance of the error is a URI reference that identifies the specific occurrence of the problem.
-   */
+  /** A URI reference that identifies this occurrence of the problem. */
   instance?: string;
-  /**
-   * Other data associated with the error that will be included in the error response.
-   */
+  /** Extra Problem Details members. */
   extensions: Extensions;
-  /**
-   * The headers to send in the response. The content-type will default to application/problem+json unless otherwise specified in the headers.
-   */
+  /** The response headers, including `content-type`. */
   headers: Headers;
+  /** Whether `message` is safe to show the client. */
+  expose: boolean;
+
   /**
-   * The message to expose in the response. Used as the `detail` field in toJSON().
-   * - If explicitly set in options, that value is used
-   * - If expose is true and message exists, defaults to message
-   * - Otherwise, defaults to a generic message for the status code
+   * Creates an error from its data.
    *
-   * Use this instead of `message` when rendering errors to prevent leaking internal details.
+   * @throws {RangeError} When `status` is not an integer from 400 to 599.
    */
-  exposedMessage: string;
-
-  constructor(
-    status?: number,
-    message?: string,
-    options?: HttpErrorOptions<Extensions>,
-  );
-  constructor(status?: number, options?: HttpErrorOptions<Extensions>);
-  constructor(message?: string, options?: HttpErrorOptions<Extensions>);
-  constructor(options?: HttpErrorOptions<Extensions>);
-  constructor(
-    statusOrMessageOrOptions?: number | string | HttpErrorOptions<Extensions>,
-    messageOrOptions?: string | HttpErrorOptions<Extensions>,
-    options?: HttpErrorOptions<Extensions>,
-  ) {
-    const init = optionsFromArgs(
-      statusOrMessageOrOptions,
-      messageOrOptions,
-      options,
-    );
-    const {
-      message,
-      name,
-      expose,
-      status: _status,
-      statusText,
-      cause,
-      type,
-      instance,
-      extensions,
-      headers,
-      exposedMessage,
-    } = init;
-    const status = init.status ?? STATUS_CODE.InternalServerError;
-
-    if (status < 400 || status >= 600) {
+  constructor(options: HttpErrorOptions<Extensions> = {}) {
+    const status = options.status ?? 500;
+    if (!isErrorStatus(status)) {
       throw new RangeError("invalid error status");
     }
-
-    const errorOptions = {} as ErrorOptions;
-    if (typeof cause !== "undefined") errorOptions.cause = cause;
-    super(message, errorOptions);
-
+    super(
+      options.message ?? options.detail ?? "",
+      "cause" in options ? { cause: options.cause } : undefined,
+    );
     Object.defineProperty(this, "name", {
       configurable: true,
       enumerable: false,
-      value: name ?? errorNameForStatus(status),
-      writable: true,
+      get(this: HttpError<Extensions>): string {
+        return this.title;
+      },
+      set(this: HttpError<Extensions>, name: string): void {
+        this.title = name;
+      },
     });
     this.status = status;
-    if (statusText) this.statusText = statusText;
-    if (type) this.type = type;
-    if (instance) this.instance = instance;
-    this.expose = expose ?? status < 500;
-    this.extensions = extensions ?? ({} as Extensions);
-    this.headers =
-      headers instanceof Headers ? headers : new Headers(headers ?? {});
+    this.title = options.title || defaultTitle(status);
+    this.expose = options.expose ?? status < 500;
+    this.detail =
+      options.detail ??
+      (this.expose && options.message
+        ? options.message
+        : defaultDetail(status));
+    if (options.type) this.type = options.type;
+    if (options.instance) this.instance = options.instance;
+    this.extensions = options.extensions ?? ({} as Extensions);
+    this.headers = new Headers(options.headers);
     if (!this.headers.has("content-type")) {
       this.headers.set("content-type", "application/problem+json");
     }
-    // Compute exposedMessage with precedence:
-    // 1. Explicitly provided exposedMessage option
-    // 2. If expose=true and message exists, use message
-    // 3. Default message for status code
-    this.exposedMessage =
-      exposedMessage ??
-      (this.expose && this.message
-        ? this.message
-        : defaultExposedMessageForStatus(status));
   }
 
   /**
-   * Converts any HttpError like objects into an HttpError.
-   * If the object is already an instance of HttpError, it will be returned as is.
+   * Converts anything caught into an `HttpError`.
    *
-   * ```ts
-   * import { HttpError } from "@udibo/http-error";
-   *
-   * try {
-   *   throw new Error("something went wrong");
-   * } catch (cause) {
-   *   // Converts any non HttpError objects into an HttpError before re-throwing.
-   *   throw HttpError.from(cause);
-   * }
-   * ```
-   *
-   * @param error - The error to convert.
-   * @returns An HttpError object.
+   * - An `HttpError` is returned as is.
+   * - An `Error` with a numeric `status` (such as a framework's HTTP
+   *   exception) keeps its status, message, cause, `expose`, `title`, `type`,
+   *   `instance` and `extensions`. Its `detail` and `headers` are not copied,
+   *   so nothing it carries reaches the client unless it is exposed.
+   * - Any other `Error` becomes a 500 whose cause is that error.
+   * - A Problem Details object becomes the error it describes; its `detail`
+   *   becomes the message, which is public only when the error is exposed.
+   * - A `Response` is parsed as Problem Details, asynchronously. A body that
+   *   is not Problem Details gives an unexposed error with the response's
+   *   status (500 when that is not an error status).
+   * - Anything else becomes a 500 whose cause is that value.
    */
   static from<Extensions extends object = Record<string, unknown>>(
     error: HttpError<Extensions> | ProblemDetails<Extensions>,
@@ -504,164 +286,94 @@ export class HttpError<
   static from<Extensions extends object = Record<string, unknown>>(
     error: unknown,
   ): HttpError<Extensions> | Promise<HttpError<Extensions>> {
-    if (error instanceof HttpError) {
-      return error;
-    } else if (isHttpErrorLike(error)) {
-      const {
-        name: originalName,
-        message,
+    if (error instanceof HttpError) return error as HttpError<Extensions>;
+    if (isHttpErrorLike(error)) {
+      const status = isErrorStatus(error.status) ? error.status : 500;
+      const source = error as unknown as Record<string, unknown>;
+      return new HttpError<Extensions>({
         status,
-        expose,
-        cause,
-        type,
-        instance,
-        extensions,
-        headers,
-        exposedMessage,
-      } = error as HttpError<Extensions>;
-      // Use new format if name matches old format, otherwise preserve custom name
-      const name = matchesOldNameFormat(originalName, status)
-        ? undefined
-        : originalName;
-      const options = {
-        name,
-        message,
-        status,
-        expose,
-        cause,
-        type,
-        instance,
-        extensions,
-        exposedMessage,
-        headers,
-      } as HttpErrorOptions<Extensions>;
-      return new HttpError<Extensions>(options);
-    } else if (error instanceof Error) {
-      return new HttpError(500, error.message, {
-        cause: error,
-      }) as unknown as HttpError<Extensions>;
-    } else if (error instanceof Response) {
-      return error
-        .json()
-        .then((json: unknown) => {
-          if (!isProblemDetails<Extensions>(json)) {
-            return new HttpError<Extensions>(
-              500,
-              "invalid problem details response",
-              {
-                cause: json,
-              },
-            );
-          }
-          const { status, title, detail, type, instance, ...extensions } = json;
-          const options: HttpErrorOptions<Extensions> = {
-            status: status || error.status,
-            name: title,
-            message: detail,
-            type,
-            instance,
-            extensions: extensions as Extensions,
-          };
-          return new HttpError(options);
-        })
-        .catch((parseError: unknown) => {
-          return new HttpError<Extensions>(
-            500,
-            "could not parse problem details response",
-            {
-              cause: parseError,
-            },
-          );
-        });
-    } else if (isProblemDetails(error)) {
-      const { status, title, detail, type, instance, ...extensions } = error;
-      const options: HttpErrorOptions<Extensions> = {
-        status,
-        name: title,
-        message: detail,
-        type,
-        instance,
-        extensions: extensions as Extensions,
-      };
-      return new HttpError(options);
-    } else {
-      return new HttpError<Extensions>(500, "unexpected error type", {
+        message: error.message,
+        title: stringOrUndefined(source.title),
+        type: stringOrUndefined(source.type),
+        instance: stringOrUndefined(source.instance),
+        expose: typeof source.expose === "boolean" ? source.expose : undefined,
+        extensions:
+          typeof source.extensions === "object" && source.extensions !== null
+            ? (source.extensions as Extensions)
+            : undefined,
+        ...("cause" in error ? { cause: error.cause } : {}),
+      });
+    }
+    if (error instanceof Error) {
+      return new HttpError<Extensions>({
+        status: 500,
+        message: error.message,
         cause: error,
       });
     }
+    if (error instanceof Response) return HttpError.fromResponse(error);
+    if (isProblemDetails(error)) return fromProblemDetails(error);
+    return new HttpError<Extensions>({
+      status: 500,
+      message: "unexpected error type",
+      cause: error,
+    });
   }
 
-  /**
-   * Converts the HttpError to a ProblemDetails object that matches the RFC 9457
-   * Problem Details for HTTP APIs specification. This object is suitable for
-   * direct serialization into a JSON response body.
-   *
-   * @returns A ProblemDetails object representing the error, compliant with RFC 9457.
-   */
+  private static async fromResponse<Extensions extends object>(
+    response: Response,
+  ): Promise<HttpError<Extensions>> {
+    const unparsed = (message: string, cause: unknown): HttpError<Extensions> =>
+      new HttpError<Extensions>({
+        status: isErrorStatus(response.status) ? response.status : 500,
+        message,
+        expose: false,
+        cause,
+      });
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch (parseError) {
+      return unparsed("could not parse problem details response", parseError);
+    }
+    return isProblemDetails(body)
+      ? fromProblemDetails<Extensions>(body, response.status)
+      : unparsed("invalid problem details response", body);
+  }
+
+  /** The Problem Details object for this error, the JSON response body. */
   toJSON(): ProblemDetails<Extensions> {
-    const json: ProblemDetails<Extensions> = {
-      ...this.extensions,
-      status: this.status,
-      title: this.name,
-      detail: this.exposedMessage,
-    };
-    if (this.type) {
-      json.type = this.type;
+    const json: Record<string, unknown> = {};
+    if (this.type) json.type = this.type;
+    json.status = this.status;
+    json.title = this.title;
+    json.detail = this.detail;
+    if (this.instance) json.instance = this.instance;
+    for (const [key, value] of Object.entries(this.extensions)) {
+      if (!PROBLEM_DETAILS_MEMBERS.has(key)) {
+        Object.defineProperty(json, key, {
+          value,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      }
     }
-    if (this.instance) {
-      json.instance = this.instance;
-    }
-    return json;
+    return json as ProblemDetails<Extensions>;
   }
 
-  /**
-   * Converts the HttpError to a Response object that matches the RFC 9457
-   * Problem Details for HTTP APIs specification. The body of the response will
-   * be a JSON string representing the ProblemDetails object.
-   *
-   * @returns A Response object suitable for returning from an HTTP handler, compliant with RFC 9457.
-   */
+  /** A `Response` with this error's status, headers and Problem Details body. */
   getResponse(): Response {
-    const options: ResponseInit = {
+    return new Response(JSON.stringify(this.toJSON()), {
       status: this.status,
       headers: this.headers,
-    };
-    if (this.statusText) options.statusText = this.statusText;
-    return new Response(JSON.stringify(this.toJSON()), options);
+    });
   }
 }
 
 /**
- * Checks if a value is HttpError-like (an Error with a numeric status property).
- *
- * This function returns true for any Error object that has a numeric `status` property,
- * not just HttpError instances. This allows it to recognize HTTP errors from other
- * libraries or custom error classes that follow the same pattern.
- *
- * If you need to verify that an error is specifically an HttpError instance
- * (not just similar to one), use `error instanceof HttpError` instead.
- *
- * ```ts
- * import { HttpError, isHttpErrorLike } from "@udibo/http-error";
- *
- * let error = new Error("file not found");
- * console.log(isHttpErrorLike(error)); // false
- *
- * error = new HttpError(404, "file not found");
- * console.log(isHttpErrorLike(error)); // true
- * console.log(error instanceof HttpError); // true
- *
- * // Custom error class with status property
- * class CustomHttpError extends Error {
- *   status = 400;
- * }
- * const customError = new CustomHttpError("bad request");
- * console.log(isHttpErrorLike(customError)); // true
- * console.log(customError instanceof HttpError); // false
- * ```
- *
- * @param value - The value to check.
- * @returns True if the value is an HttpError or an Error with a numeric status property.
+ * Whether `value` is an `HttpError` or another `Error` with a numeric
+ * `status`, which {@link HttpError.from} keeps the status of.
  */
 export function isHttpErrorLike<
   Extensions extends object = Record<string, unknown>,
@@ -669,174 +381,8 @@ export function isHttpErrorLike<
   value: unknown,
 ): value is HttpError<Extensions> | (Error & { status: number }) {
   return (
-    typeof value === "object" &&
-    value !== null &&
-    (value instanceof HttpError ||
-      (value instanceof Error &&
-        typeof (value as HttpError).status === "number"))
+    value instanceof HttpError ||
+    (value instanceof Error &&
+      typeof (value as { status?: unknown }).status === "number")
   );
-}
-
-/**
- * Creates a new class that extends HttpError, allowing for predefined default
- * options and a specific default type for extensions.
- *
- * This factory is useful for creating custom HttpError types tailored to specific
- * kinds of errors in an application, each with its own default status, name,
- * or custom extension fields.
- *
- * @example
- * ```ts
- * // Define a type for default extensions
- * interface MyApiErrorExtensions {
- *   errorCode: string;
- *   requestId?: string;
- * }
- *
- * // Create a custom error class with defaults
- * const MyApiError = createHttpErrorClass<MyApiErrorExtensions>({
- *   name: "MyApiError",
- *   status: 452, // Custom default status
- *   extensions: {
- *     errorCode: "API_GENERAL_FAILURE", // Default extension value
- *   },
- * });
- *
- * // Usage of the custom error class
- * try {
- *   // Simulate an error condition
- *   throw new MyApiError("A specific API operation failed.", {
- *     extensions: {
- *       errorCode: "API_OPERATION_X_FAILED", // Override default extension
- *       requestId: "req-12345", // Add instance-specific extension
- *     },
- *   });
- * } catch (e) {
- *   if (e instanceof MyApiError) {
- *     console.log(e.name);        // "MyApiError"
- *     console.log(e.status);      // 452
- *     console.log(e.message);     // "A specific API operation failed."
- *     console.log(e.extensions.errorCode); // "API_OPERATION_X_FAILED"
- *     console.log(e.extensions.requestId); // "req-12345"
- *     // console.log(e.toJSON());
- *   }
- * }
- *
- * // Example with a different status code at instantiation
- * const anotherError = new MyApiError(453, "Another failure");
- * console.log(anotherError.status) // 453
- * console.log(anotherError.extensions.errorCode) // "API_GENERAL_FAILURE"
- * ```
- *
- * @typeparam DefaultExtensions The type for the default `extensions` object. Defaults to `Record<string, unknown>`.
- * @param defaultOptionsForClass Optional default HttpErrorOptions to apply to the new error class.
- * @returns A new class that extends `HttpError`.
- */
-export function createHttpErrorClass<
-  DefaultExtensions extends object = Record<string, unknown>,
->(
-  defaultOptionsForClass?: HttpErrorOptions<DefaultExtensions>,
-): {
-  new <Extensions extends DefaultExtensions = DefaultExtensions>(
-    status?: number,
-    message?: string,
-    options?: HttpErrorOptions<Extensions>,
-  ): HttpError<Extensions>;
-  new <Extensions extends DefaultExtensions = DefaultExtensions>(
-    status?: number,
-    options?: HttpErrorOptions<Extensions>,
-  ): HttpError<Extensions>;
-  new <Extensions extends DefaultExtensions = DefaultExtensions>(
-    message?: string,
-    options?: HttpErrorOptions<Extensions>,
-  ): HttpError<Extensions>;
-  new <Extensions extends DefaultExtensions = DefaultExtensions>(
-    options?: HttpErrorOptions<Extensions>,
-  ): HttpError<Extensions>;
-  prototype: HttpError<DefaultExtensions>;
-} {
-  return class CustomHttpError<
-    Extensions extends DefaultExtensions = DefaultExtensions,
-  > extends HttpError<Extensions> {
-    constructor(
-      status?: number,
-      message?: string,
-      options?: HttpErrorOptions<Extensions>,
-    );
-    constructor(status?: number, options?: HttpErrorOptions<Extensions>);
-    constructor(message?: string, options?: HttpErrorOptions<Extensions>);
-    constructor(options?: HttpErrorOptions<Extensions>);
-    constructor(
-      statusOrMessageOrOptions?: number | string | HttpErrorOptions<Extensions>,
-      messageOrOptions?: string | HttpErrorOptions<Extensions>,
-      optionsArgument?: HttpErrorOptions<Extensions>,
-    ) {
-      const constructorTimeOptions = optionsFromArgs<Extensions>(
-        statusOrMessageOrOptions,
-        messageOrOptions,
-        optionsArgument,
-      );
-
-      const dfo = defaultOptionsForClass;
-
-      const finalOptions: HttpErrorOptions<Extensions> = {};
-
-      finalOptions.status =
-        constructorTimeOptions.status !== undefined
-          ? constructorTimeOptions.status
-          : dfo?.status;
-
-      finalOptions.message =
-        constructorTimeOptions.message !== undefined
-          ? constructorTimeOptions.message
-          : dfo?.message;
-
-      finalOptions.name =
-        constructorTimeOptions.name !== undefined
-          ? constructorTimeOptions.name
-          : dfo?.name;
-
-      finalOptions.expose =
-        constructorTimeOptions.expose !== undefined
-          ? constructorTimeOptions.expose
-          : dfo?.expose;
-
-      finalOptions.cause =
-        constructorTimeOptions.cause !== undefined
-          ? constructorTimeOptions.cause
-          : dfo?.cause;
-
-      finalOptions.type =
-        constructorTimeOptions.type !== undefined
-          ? constructorTimeOptions.type
-          : dfo?.type;
-
-      finalOptions.instance =
-        constructorTimeOptions.instance !== undefined
-          ? constructorTimeOptions.instance
-          : dfo?.instance;
-
-      finalOptions.headers =
-        constructorTimeOptions.headers !== undefined
-          ? constructorTimeOptions.headers
-          : dfo?.headers;
-
-      finalOptions.statusText =
-        constructorTimeOptions.statusText !== undefined
-          ? constructorTimeOptions.statusText
-          : dfo?.statusText;
-
-      finalOptions.exposedMessage =
-        constructorTimeOptions.exposedMessage !== undefined
-          ? constructorTimeOptions.exposedMessage
-          : dfo?.exposedMessage;
-
-      finalOptions.extensions = {
-        ...dfo?.extensions,
-        ...constructorTimeOptions.extensions,
-      } as Extensions;
-
-      super(finalOptions);
-    }
-  };
 }

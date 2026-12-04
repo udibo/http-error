@@ -21,7 +21,9 @@ app.get("/hono-error", () => {
 });
 
 app.get("/http-error", () => {
-  throw new HttpError(400, "This is an example of an HttpError", {
+  throw new HttpError({
+    status: 400,
+    message: "This is an example of an HttpError",
     type: "/errors/http-error",
     instance: "/errors/http-error/instance/123",
     extensions: {

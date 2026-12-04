@@ -29,7 +29,7 @@ describe("hono error handling", () => {
     expect(res.headers.get("content-type")).toBe("application/problem+json");
     expect(await res.json()).toEqual({
       status: 400,
-      title: "Error",
+      title: "Bad Request",
       detail: "This is an example of an error from hono",
     });
   });
