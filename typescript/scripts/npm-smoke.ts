@@ -142,7 +142,6 @@ function readdirTarballs(directory: string): string[] {
 }
 
 const CONSUMER_SOURCE = `import {
-  createHttpErrorClass,
   HttpError,
   isHttpErrorLike,
   type HttpErrorOptions,
@@ -159,18 +158,27 @@ function ok(value: unknown): void {
   if (!value) throw new Error("expected a truthy value");
 }
 
-const options: HttpErrorOptions<{ field: string }> = { extensions: { field: "email" } };
-const error = new HttpError(422, "bad field", options);
+const options: HttpErrorOptions<{ field: string }> = {
+  status: 422,
+  message: "bad field",
+  extensions: { field: "email" },
+};
+const error = new HttpError(options);
 const details: ProblemDetails<{ field: string }> = error.toJSON();
 equal(details.status, 422);
 equal(details.title, "Unprocessable Entity");
 equal(details.field, "email");
 ok(isHttpErrorLike(error));
 
-const NotFound = createHttpErrorClass({ status: 404, name: "MissingError" });
-const missing = new NotFound("gone");
+class MissingError extends HttpError {
+  constructor(message: string) {
+    super({ status: 404, title: "Missing", message });
+  }
+}
+const missing = new MissingError("gone");
 ok(missing instanceof HttpError);
-equal(missing.name, "MissingError");
+equal(missing.name, "Missing");
+equal(missing.detail, "gone");
 
 const response = error.getResponse();
 equal(response.status, 422);

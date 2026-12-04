@@ -56,7 +56,7 @@ Use it in any Node.js ES module. `HttpError` extends `Error`, so it works with
 import { HttpError } from "@udibo/http-error";
 
 try {
-  throw new HttpError(404, "file not found");
+  throw new HttpError({ status: 404, message: "file not found" });
 } catch (error) {
   const httpError = HttpError.from(error);
   console.log(httpError.status); // 404
@@ -85,31 +85,36 @@ Below are some examples of how to use this module.
 
 ### HttpError
 
-This class can be used on its own to create any `HttpError`. It has a few
-different call signatures you can use. The 4 examples below would throw the same
-error.
+An `HttpError` is data: an HTTP status plus the
+[RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) Problem Details members.
+Create one from an options object; every option is optional.
 
 ```ts
 import { HttpError } from "@udibo/http-error";
 
-throw new HttpError(404, "file not found");
-throw new HttpError(404, { message: "file not found" });
-throw new HttpError("file not found", { status: 404 });
 throw new HttpError({ status: 404, message: "file not found" });
 ```
 
-You can also include a `cause` in the optional options argument for it like you
-can with regular errors. Additional `HttpErrorOptions` include `statusText`,
-`type` (a URI for the problem type), `instance` (a URI for this specific error
-occurrence), `extensions` (an object for additional details), and `headers` (to
-customize response headers).
+| Option       | Default                                         | Meaning                                          |
+| ------------ | ----------------------------------------------- | ------------------------------------------------ |
+| `status`     | `500`                                           | The HTTP status, an integer from 400 to 599      |
+| `message`    | `detail`, else `""`                             | The internal message, for logs                   |
+| `title`      | The status's reason phrase, such as `Not Found` | A short summary of the problem type              |
+| `detail`     | See [`detail`](#detail)                         | The explanation sent to the client               |
+| `type`       | none                                            | A URI reference that identifies the problem type |
+| `instance`   | none                                            | A URI reference that identifies this occurrence  |
+| `extensions` | `{}`                                            | Extra Problem Details members                    |
+| `headers`    | `content-type: application/problem+json`        | Response headers                                 |
+| `expose`     | `true` for 4xx, `false` for 5xx                 | Whether the message is safe to show the client   |
+| `cause`      | none                                            | The error that caused this one, as on `Error`    |
 
 ```ts
-import { HttpError, type HttpErrorOptions } from "@udibo/http-error";
+import { HttpError } from "@udibo/http-error";
 
-const cause = new Error("Underlying issue");
-throw new HttpError(400, "Invalid input", {
-  cause,
+throw new HttpError({
+  status: 400,
+  message: "Invalid input",
+  cause: new Error("Underlying issue"),
   type: "/errors/validation-error",
   instance: "/requests/123/user-field",
   extensions: { field: "username", reason: "must be alphanumeric" },
@@ -117,260 +122,162 @@ throw new HttpError(400, "Invalid input", {
 });
 ```
 
-All `HttpError` objects have a `status` associated with them. If a status is not
-provided it will default to 500. The `expose` property will default to `true`
-for client error statuses (4xx) and `false` for server error statuses (5xx). You
-can override the default behavior by setting the `expose` property on the
-options argument.
-
-For all known HTTP error status codes, a `name` will be generated (e.g.,
-`Not Found` for 404). If the name is not known, it will default to
-`Unknown Client Error` or `Unknown Server Error`.
+An error's `name` is its `title`, so logs and `toString()` read naturally:
 
 ```ts
 import { HttpError } from "@udibo/http-error";
 
-const error = new HttpError(404, "file not found");
+const error = new HttpError({ status: 404, message: "file not found" });
 console.log(error.toString()); // Not Found: file not found
-console.log(error.status); // 404
 console.log(error.expose); // true
 ```
 
-If you would like to extend the `HttpError` class, you can pass your own error
-name in the options.
+The same options, and the responses they produce, are pinned by the
+language-neutral vectors in
+[`conformance/vectors/problem-details.json`](../conformance/vectors/problem-details.json),
+which every language's package passes.
+
+#### `detail`
+
+`detail` is the message the client sees, so it is always safe to render. It
+keeps internal details such as SQL errors and file paths out of responses:
+
+- An explicit `detail` option is always used.
+- Otherwise, when the error is exposed and has a non-empty `message`, the
+  message is the detail.
+- Otherwise the detail is a generic sentence for the status, such as "The
+  server encountered an unexpected condition." for 500.
 
 ```ts
-import { HttpError, type HttpErrorOptions } from "@udibo/http-error";
+import { HttpError } from "@udibo/http-error";
 
-class CustomError extends HttpError {
-  constructor(message?: string, options?: HttpErrorOptions) {
-    super(message, { name: "CustomError", status: 420, ...options });
-  }
-}
+new HttpError({ status: 400, message: "Invalid email format" }).detail;
+// "Invalid email format"
+
+new HttpError({ status: 500, message: "Database connection refused" }).detail;
+// "The server encountered an unexpected condition."
+
+new HttpError({
+  status: 500,
+  message: "SQL syntax error",
+  detail: "An error occurred while processing your request.",
+}).detail;
+// "An error occurred while processing your request."
+```
+
+When rendering an error in a page or template, use `error.detail`, never
+`error.message`. Log `error.message` and `error.cause` for debugging.
+
+```ts
+app.onError((cause, c) => {
+  const error = HttpError.from(cause);
+  console.error(`[${error.status}] ${error.message}`, error.cause);
+  return error.getResponse();
+});
 ```
 
 #### `HttpError.from()`
 
-This static method intelligently converts various error-like inputs into an
-`HttpError` instance.
+Converts anything caught into an `HttpError`:
 
-- If an `HttpError` is passed, it's returned directly.
-- If an `Error` is passed, it's wrapped in a new `HttpError` (usually 500
-  status), with the original error as the `cause`.
-- If a `Response` object is passed, it attempts to parse the body as RFC 9457
-  Problem Details. If successful, it creates an `HttpError` from those details.
-  If parsing fails or the body isn't Problem Details, it creates a generic
-  `HttpError` based on the response status. This method is asynchronous and
-  returns a `Promise<HttpError>`.
-- If a `ProblemDetails` object is passed, it creates an `HttpError` from it.
-- For other unknown inputs, it creates a generic `HttpError` with a 500 status.
+- An `HttpError` is returned as is.
+- An `Error` with a numeric `status`, such as a framework's HTTP exception,
+  keeps its status, message, cause and any Problem Details members it carries.
+- Any other `Error` becomes an unexposed 500 whose `cause` is that error.
+- A Problem Details object becomes the error it describes.
+- A `Response` is parsed as Problem Details and returns a `Promise`. A body
+  that is not Problem Details gives an unexposed error with the response's
+  status (500 when that is not an error status).
+- Anything else becomes a 500 whose `cause` is that value.
 
 ```ts
 import { HttpError } from "@udibo/http-error";
 
-// From a standard Error
-const plainError = new Error("Something went wrong");
-const httpErrorFromError = HttpError.from(plainError);
-console.log(httpErrorFromError.status); // 500
-console.log(httpErrorFromError.message); // "Something went wrong"
-console.log(httpErrorFromError.cause === plainError); // true
+const fromError = HttpError.from(new Error("Something went wrong"));
+console.log(fromError.status); // 500
 
-// From a Response (example)
-async function handleErrorResponse(response: Response) {
-  if (!response.ok) {
-    const error = await HttpError.from(response);
-    // Now 'error' is an HttpError instance
-    throw error;
-  }
-  return response.json();
-}
+const response = await fetch("/api/items/1");
+if (!response.ok) throw await HttpError.from(response);
 
-// From a ProblemDetails object
-const problemDetails = {
+const fromDetails = HttpError.from({
   status: 403,
-  title: "ForbiddenAccess",
+  title: "Forbidden Access",
   detail: "You do not have permission.",
   type: "/errors/forbidden",
-};
-const httpErrorFromDetails = HttpError.from(problemDetails);
-console.log(httpErrorFromDetails.status); // 403
-console.log(httpErrorFromDetails.name); // ForbiddenAccess
+});
+console.log(fromDetails.title); // Forbidden Access
 ```
 
 #### `HttpError.toJSON()`
 
-This method returns a plain JavaScript object representing the error in the RFC
-9457 Problem Details format. This is useful for serializing the error to a JSON
-response body. The `detail` property is set to `exposedMessage`, which provides
-a safe message for clients (see `exposedMessage` section below).
+Returns the Problem Details object, which is also what `JSON.stringify` writes.
+An extension named after a standard member (`type`, `status`, `title`,
+`detail`, `instance`) is never serialized.
 
 ```ts
 import { HttpError } from "@udibo/http-error";
 
-const error = new HttpError(400, "Invalid input", {
+const error = new HttpError({
+  status: 400,
+  message: "Invalid input",
   type: "/errors/validation",
   instance: "/form/user",
   extensions: { field: "email" },
 });
-
-const problemDetails = error.toJSON();
-console.log(problemDetails);
-// Outputs:
+console.log(error.toJSON());
 // {
-//   field: "email",
+//   type: "/errors/validation",
 //   status: 400,
 //   title: "Bad Request",
 //   detail: "Invalid input",
-//   type: "/errors/validation",
-//   instance: "/form/user"
-// }
-
-// For server errors (expose=false), detail uses a safe default message
-const serverError = new HttpError(500, "SQL syntax error near 'users'");
-console.log(serverError.toJSON());
-// Outputs:
-// {
-//   status: 500,
-//   title: "Internal Server Error",
-//   detail: "The server encountered an unexpected condition."
+//   instance: "/form/user",
+//   field: "email"
 // }
 ```
 
 #### `HttpError.getResponse()`
 
-This method returns a `Response` object, ready to be sent to the client. The
-response body will be the JSON string of the Problem Details object (from
-`toJSON()`), and headers (including `Content-Type: application/problem+json`)
-will be set. The response status and status text will match the error's
-properties.
+Returns a `Response` with the error's status, its headers, and the JSON of
+`toJSON()` as the body.
 
 ```ts
 import { HttpError } from "@udibo/http-error";
 
-const error = new HttpError(401, "Authentication required");
-const response = error.getResponse();
-
+const response = new HttpError({ status: 401 }).getResponse();
 console.log(response.status); // 401
 console.log(response.headers.get("Content-Type")); // application/problem+json
-// response.body can be read to get the JSON string
 ```
 
-#### `exposedMessage`
+### Custom errors
 
-The `exposedMessage` property provides a safe, user-friendly message that can be
-exposed to clients. This prevents internal error details (like SQL errors, file
-paths, or stack traces) from leaking to users.
-
-**How it works:**
-
-- If `exposedMessage` is explicitly provided in options, that value is used
-- If `expose` is `true` and `message` exists, `exposedMessage` defaults to
-  `message`
-- Otherwise, `exposedMessage` defaults to a generic message for the status code
-  (e.g., "The server encountered an unexpected condition." for 500)
+Extend `HttpError` to give a family of errors its defaults. `instanceof` works
+as usual.
 
 ```ts
-import { HttpError } from "@udibo/http-error";
+import { HttpError, type HttpErrorOptions } from "@udibo/http-error";
 
-// Client error (expose=true by default) - message is used as exposedMessage
-const clientError = new HttpError(400, "Invalid email format");
-console.log(clientError.exposedMessage); // "Invalid email format"
-
-// Server error (expose=false by default) - safe default is used
-const serverError = new HttpError(500, "Database connection refused");
-console.log(serverError.exposedMessage); // "The server encountered an unexpected condition."
-console.log(serverError.message); // "Database connection refused" (internal use only)
-
-// Custom exposedMessage - always takes priority
-const customError = new HttpError(500, "SQL syntax error", {
-  exposedMessage: "An error occurred while processing your request.",
-});
-console.log(customError.exposedMessage); // "An error occurred while processing your request."
-```
-
-### Server-Side Rendering Best Practices
-
-When rendering error messages in server-side templates or responses, always use
-`error.exposedMessage` instead of `error.message` to prevent leaking internal
-implementation details to users.
-
-**Why this matters:**
-
-- `error.message` may contain sensitive information (SQL errors, file paths,
-  stack traces)
-- `error.exposedMessage` provides a safe, user-friendly message by default
-- For server errors (5xx), the default `exposedMessage` is generic and safe
-- For client errors (4xx), `exposedMessage` defaults to `message` since those
-  are typically user-facing
-
-**Example in a template:**
-
-```ts
-// BAD - may expose internal details
-<p>Error: ${error.message}</p>  // "SQLSTATE[42S02]: Table 'users' doesn't exist"
-
-// GOOD - safe for users
-<p>Error: ${error.exposedMessage}</p>  // "The server encountered an unexpected condition."
-```
-
-**Example in error handling middleware:**
-
-```ts
-app.onError((cause, c) => {
-  const error = HttpError.from(cause);
-
-  // Log the full internal message for debugging
-  console.error(`[${error.status}] ${error.message}`, error.cause);
-
-  // Return safe message to client (via toJSON which uses exposedMessage)
-  return error.getResponse();
-});
-```
-
-### `createHttpErrorClass()`
-
-This factory function allows you to create custom error classes that extend
-`HttpError`. You can provide default options (like `status`, `name`, `message`,
-`extensions`, etc.) for your custom error class.
-
-```ts
-import { createHttpErrorClass, type HttpErrorOptions } from "@udibo/http-error";
-
-interface MyApiErrorExtensions {
+interface ApiErrorExtensions {
   errorCode: string;
-  requestId?: string;
 }
 
-const MyApiError = createHttpErrorClass<MyApiErrorExtensions>({
-  name: "MyApiError", // Default name
-  status: 452, // Default status
-  extensions: {
-    errorCode: "API_GENERAL_FAILURE", // Default extension value
-  },
-});
-
-try {
-  throw new MyApiError("Specific operation failed.", {
-    extensions: {
-      errorCode: "API_OP_X_FAILED", // Override default extension
-      requestId: "req-123", // Add instance-specific extension
-    },
-  });
-} catch (e) {
-  if (e instanceof MyApiError) {
-    console.log(e.name); // "MyApiError"
-    console.log(e.status); // 452
-    console.log(e.message); // "Specific operation failed."
-    console.log(e.extensions.errorCode); // "API_OP_X_FAILED"
-    console.log(e.extensions.requestId); // "req-123"
-    // console.log(e.toJSON());
+class PaymentDeclinedError extends HttpError<ApiErrorExtensions> {
+  constructor(
+    message?: string,
+    options?: HttpErrorOptions<ApiErrorExtensions>,
+  ) {
+    super({
+      status: 402,
+      title: "Payment Declined",
+      message,
+      ...options,
+      extensions: { errorCode: "card_declined", ...options?.extensions },
+    });
   }
 }
 
-// Instance with overridden status
-const anotherError = new MyApiError(453, "Another failure");
-console.log(anotherError.status); // 453
-console.log(anotherError.extensions.errorCode); // "API_GENERAL_FAILURE" (from default)
+const error = new PaymentDeclinedError("Insufficient funds.");
+console.log(error.status); // 402
+console.log(error.extensions.errorCode); // "card_declined"
 ```
 
 ### Framework Integration
@@ -401,7 +308,9 @@ app.get("/hono-error", () => {
 });
 
 app.get("/http-error", () => {
-  throw new HttpError(400, "This is an example of an HttpError", {
+  throw new HttpError({
+    status: 400,
+    message: "This is an example of an HttpError",
     type: "/errors/http-error",
     instance: "/errors/http-error/instance/123",
     extensions: {
@@ -417,7 +326,7 @@ app.onError((cause) => {
   // Log the full internal error, including the cause
   console.error(error);
 
-  // The response body only contains the safe `exposedMessage`
+  // The response body only contains the safe `detail`
   return error.getResponse();
 });
 

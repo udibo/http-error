@@ -1,0 +1,1565 @@
+{
+  "description": "RFC 9457 Problem Details produced and parsed by every http-error package. See conformance/README.md.",
+  "serialize": [
+    {
+      "name": "defaults to an unexposed 500",
+      "input": {},
+      "expected": {
+        "status": 500,
+        "expose": false,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "status": 500,
+          "title": "Internal Server Error",
+          "detail": "The server encountered an unexpected condition."
+        }
+      }
+    },
+    {
+      "name": "exposes a client error's message as the detail",
+      "input": {
+        "status": 404,
+        "message": "No such user."
+      },
+      "expected": {
+        "status": 404,
+        "expose": true,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "status": 404,
+          "title": "Not Found",
+          "detail": "No such user."
+        }
+      }
+    },
+    {
+      "name": "hides a server error's message behind the status's generic detail",
+      "input": {
+        "status": 500,
+        "message": "SQL syntax error near 'users'"
+      },
+      "expected": {
+        "status": 500,
+        "expose": false,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "status": 500,
+          "title": "Internal Server Error",
+          "detail": "The server encountered an unexpected condition."
+        }
+      }
+    },
+    {
+      "name": "sends an explicit detail even when the error is not exposed",
+      "input": {
+        "status": 503,
+        "message": "connection refused",
+        "detail": "Try again in a minute."
+      },
+      "expected": {
+        "status": 503,
+        "expose": false,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "status": 503,
+          "title": "Service Unavailable",
+          "detail": "Try again in a minute."
+        }
+      }
+    },
+    {
+      "name": "hides a client error's message when expose is false",
+      "input": {
+        "status": 400,
+        "message": "row 12 failed the users_email_key constraint",
+        "expose": false
+      },
+      "expected": {
+        "status": 400,
+        "expose": false,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "status": 400,
+          "title": "Bad Request",
+          "detail": "The server cannot process the request due to a client error."
+        }
+      }
+    },
+    {
+      "name": "exposes a server error's message when expose is true",
+      "input": {
+        "status": 502,
+        "message": "The upstream service timed out.",
+        "expose": true
+      },
+      "expected": {
+        "status": 502,
+        "expose": true,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "status": 502,
+          "title": "Bad Gateway",
+          "detail": "The upstream service timed out."
+        }
+      }
+    },
+    {
+      "name": "uses the generic detail for an exposed error with no message",
+      "input": {
+        "status": 409
+      },
+      "expected": {
+        "status": 409,
+        "expose": true,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "status": 409,
+          "title": "Conflict",
+          "detail": "The request conflicts with the current state of the resource."
+        }
+      }
+    },
+    {
+      "name": "treats an empty message as no message",
+      "input": {
+        "status": 404,
+        "message": ""
+      },
+      "expected": {
+        "status": 404,
+        "expose": true,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "status": 404,
+          "title": "Not Found",
+          "detail": "The requested resource could not be found."
+        }
+      }
+    },
+    {
+      "name": "prefers an explicit detail to the exposed message",
+      "input": {
+        "status": 422,
+        "message": "email: invalid",
+        "detail": "Enter a valid email address."
+      },
+      "expected": {
+        "status": 422,
+        "expose": true,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "status": 422,
+          "title": "Unprocessable Entity",
+          "detail": "Enter a valid email address."
+        }
+      }
+    },
+    {
+      "name": "uses a custom title",
+      "input": {
+        "status": 403,
+        "title": "Forbidden Access",
+        "message": "You cannot edit this project."
+      },
+      "expected": {
+        "status": 403,
+        "expose": true,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "status": 403,
+          "title": "Forbidden Access",
+          "detail": "You cannot edit this project."
+        }
+      }
+    },
+    {
+      "name": "serializes type, instance and extensions",
+      "input": {
+        "status": 400,
+        "message": "Invalid input",
+        "type": "/errors/validation",
+        "instance": "/requests/123",
+        "extensions": {
+          "field": "email",
+          "reasons": [
+            "required"
+          ],
+          "retryable": false
+        }
+      },
+      "expected": {
+        "status": 400,
+        "expose": true,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "type": "/errors/validation",
+          "status": 400,
+          "title": "Bad Request",
+          "detail": "Invalid input",
+          "instance": "/requests/123",
+          "field": "email",
+          "reasons": [
+            "required"
+          ],
+          "retryable": false
+        }
+      }
+    },
+    {
+      "name": "never lets an extension replace a standard member",
+      "input": {
+        "status": 404,
+        "message": "No such user.",
+        "extensions": {
+          "type": "/x",
+          "status": 200,
+          "title": "x",
+          "detail": "x",
+          "instance": "/x",
+          "code": "user_missing"
+        }
+      },
+      "expected": {
+        "status": 404,
+        "expose": true,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "status": 404,
+          "title": "Not Found",
+          "detail": "No such user.",
+          "code": "user_missing"
+        }
+      }
+    },
+    {
+      "name": "adds the problem content type to custom headers",
+      "input": {
+        "status": 429,
+        "headers": {
+          "Retry-After": "30"
+        }
+      },
+      "expected": {
+        "status": 429,
+        "expose": true,
+        "headers": {
+          "content-type": "application/problem+json",
+          "retry-after": "30"
+        },
+        "body": {
+          "status": 429,
+          "title": "Too Many Requests",
+          "detail": "Too many requests have been sent in a given amount of time."
+        }
+      }
+    },
+    {
+      "name": "keeps a custom content type",
+      "input": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "expected": {
+        "status": 400,
+        "expose": true,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": 400,
+          "title": "Bad Request",
+          "detail": "The server cannot process the request due to a client error."
+        }
+      }
+    },
+    {
+      "name": "accepts the lowest error status",
+      "input": {
+        "status": 400
+      },
+      "expected": {
+        "status": 400,
+        "expose": true,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "status": 400,
+          "title": "Bad Request",
+          "detail": "The server cannot process the request due to a client error."
+        }
+      }
+    },
+    {
+      "name": "accepts the highest error status",
+      "input": {
+        "status": 599
+      },
+      "expected": {
+        "status": 599,
+        "expose": false,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "status": 599,
+          "title": "Unknown Server Error",
+          "detail": "A server error occurred."
+        }
+      }
+    },
+    {
+      "name": "names an unknown client status by its class",
+      "input": {
+        "status": 499
+      },
+      "expected": {
+        "status": 499,
+        "expose": true,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "status": 499,
+          "title": "Unknown Client Error",
+          "detail": "A client error occurred."
+        }
+      }
+    },
+    {
+      "name": "names an unknown server status by its class",
+      "input": {
+        "status": 520,
+        "message": "origin error"
+      },
+      "expected": {
+        "status": 520,
+        "expose": false,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "status": 520,
+          "title": "Unknown Server Error",
+          "detail": "A server error occurred."
+        }
+      }
+    },
+    {
+      "name": "refuses status 399",
+      "input": {
+        "status": 399
+      },
+      "error": "invalid status"
+    },
+    {
+      "name": "refuses status 600",
+      "input": {
+        "status": 600
+      },
+      "error": "invalid status"
+    },
+    {
+      "name": "refuses status 200",
+      "input": {
+        "status": 200
+      },
+      "error": "invalid status"
+    },
+    {
+      "name": "refuses status 404.5",
+      "input": {
+        "status": 404.5
+      },
+      "error": "invalid status"
+    }
+  ],
+  "parse": [
+    {
+      "name": "reads every member of a problem",
+      "input": {
+        "status": 403,
+        "body": "{\"type\": \"/errors/forbidden\", \"status\": 403, \"title\": \"Forbidden Access\", \"detail\": \"You do not have permission.\", \"instance\": \"/projects/7\", \"code\": \"E1\"}"
+      },
+      "expected": {
+        "status": 403,
+        "expose": true,
+        "title": "Forbidden Access",
+        "detail": "You do not have permission.",
+        "type": "/errors/forbidden",
+        "instance": "/projects/7",
+        "extensions": {
+          "code": "E1"
+        }
+      }
+    },
+    {
+      "name": "takes the response status when the body has none",
+      "input": {
+        "status": 404,
+        "body": "{\"title\": \"Not Found\", \"detail\": \"No such user.\"}"
+      },
+      "expected": {
+        "status": 404,
+        "expose": true,
+        "title": "Not Found",
+        "detail": "No such user.",
+        "extensions": {}
+      }
+    },
+    {
+      "name": "prefers the body's status to the response's",
+      "input": {
+        "status": 400,
+        "body": "{\"status\": 422, \"detail\": \"Bad email.\"}"
+      },
+      "expected": {
+        "status": 422,
+        "expose": true,
+        "title": "Unprocessable Entity",
+        "detail": "Bad email.",
+        "extensions": {}
+      }
+    },
+    {
+      "name": "takes the response status when the body's is not an error status",
+      "input": {
+        "status": 502,
+        "body": "{\"status\": 200, \"title\": \"Bad Gateway\"}"
+      },
+      "expected": {
+        "status": 502,
+        "expose": false,
+        "title": "Bad Gateway",
+        "detail": "The server received an invalid response from an upstream server.",
+        "extensions": {}
+      }
+    },
+    {
+      "name": "falls back to 500 when neither status is an error status",
+      "input": {
+        "status": 200,
+        "body": "{\"status\": \"oops\", \"title\": \"Strange\"}"
+      },
+      "expected": {
+        "status": 500,
+        "expose": false,
+        "title": "Strange",
+        "detail": "The server encountered an unexpected condition.",
+        "extensions": {}
+      }
+    },
+    {
+      "name": "uses the generic detail when a server problem has none",
+      "input": {
+        "status": 503,
+        "body": "{\"status\": 503}"
+      },
+      "expected": {
+        "status": 503,
+        "expose": false,
+        "title": "Service Unavailable",
+        "detail": "The server is currently unavailable.",
+        "extensions": {}
+      }
+    },
+    {
+      "name": "ignores members of the wrong type",
+      "input": {
+        "status": 400,
+        "body": "{\"status\": 400, \"title\": 7, \"detail\": false, \"type\": 1, \"instance\": null}"
+      },
+      "expected": {
+        "status": 400,
+        "expose": true,
+        "title": "Bad Request",
+        "detail": "The server cannot process the request due to a client error.",
+        "extensions": {}
+      }
+    },
+    {
+      "name": "hides the parse failure for a body that is not JSON",
+      "input": {
+        "status": 404,
+        "body": "<html>Not Found</html>"
+      },
+      "expected": {
+        "status": 404,
+        "expose": false,
+        "title": "Not Found",
+        "detail": "The requested resource could not be found.",
+        "extensions": {}
+      }
+    },
+    {
+      "name": "hides the parse failure for JSON that is not a problem",
+      "input": {
+        "status": 401,
+        "body": "{\"error\": \"invalid_token\"}"
+      },
+      "expected": {
+        "status": 401,
+        "expose": false,
+        "title": "Unauthorized",
+        "detail": "Authentication is required to access this resource.",
+        "extensions": {}
+      }
+    },
+    {
+      "name": "treats a JSON array as not a problem",
+      "input": {
+        "status": 400,
+        "body": "[{\"status\": 400}]"
+      },
+      "expected": {
+        "status": 400,
+        "expose": false,
+        "title": "Bad Request",
+        "detail": "The server cannot process the request due to a client error.",
+        "extensions": {}
+      }
+    },
+    {
+      "name": "gives a 500 for a successful response that is not a problem",
+      "input": {
+        "status": 200,
+        "body": "{\"ok\": true}"
+      },
+      "expected": {
+        "status": 500,
+        "expose": false,
+        "title": "Internal Server Error",
+        "detail": "The server encountered an unexpected condition.",
+        "extensions": {}
+      }
+    }
+  ],
+  "defaults": [
+    {
+      "status": 400,
+      "title": "Bad Request",
+      "detail": "The server cannot process the request due to a client error."
+    },
+    {
+      "status": 401,
+      "title": "Unauthorized",
+      "detail": "Authentication is required to access this resource."
+    },
+    {
+      "status": 402,
+      "title": "Payment Required",
+      "detail": "Payment is required to access this resource."
+    },
+    {
+      "status": 403,
+      "title": "Forbidden",
+      "detail": "You do not have permission to access this resource."
+    },
+    {
+      "status": 404,
+      "title": "Not Found",
+      "detail": "The requested resource could not be found."
+    },
+    {
+      "status": 405,
+      "title": "Method Not Allowed",
+      "detail": "The request method is not supported for this resource."
+    },
+    {
+      "status": 406,
+      "title": "Not Acceptable",
+      "detail": "The server cannot produce a response matching the acceptable values."
+    },
+    {
+      "status": 407,
+      "title": "Proxy Auth Required",
+      "detail": "Proxy authentication is required."
+    },
+    {
+      "status": 408,
+      "title": "Request Timeout",
+      "detail": "The server timed out waiting for the request."
+    },
+    {
+      "status": 409,
+      "title": "Conflict",
+      "detail": "The request conflicts with the current state of the resource."
+    },
+    {
+      "status": 410,
+      "title": "Gone",
+      "detail": "The requested resource is no longer available."
+    },
+    {
+      "status": 411,
+      "title": "Length Required",
+      "detail": "The request requires a Content-Length header."
+    },
+    {
+      "status": 412,
+      "title": "Precondition Failed",
+      "detail": "A precondition in the request headers was not met."
+    },
+    {
+      "status": 413,
+      "title": "Content Too Large",
+      "detail": "The request body is larger than the server is willing to process."
+    },
+    {
+      "status": 414,
+      "title": "URI Too Long",
+      "detail": "The request URI is longer than the server is willing to process."
+    },
+    {
+      "status": 415,
+      "title": "Unsupported Media Type",
+      "detail": "The request uses a media type that is not supported."
+    },
+    {
+      "status": 416,
+      "title": "Range Not Satisfiable",
+      "detail": "The requested range cannot be satisfied."
+    },
+    {
+      "status": 417,
+      "title": "Expectation Failed",
+      "detail": "The expectation in the Expect header cannot be met."
+    },
+    {
+      "status": 418,
+      "title": "I'm a teapot",
+      "detail": "The server refuses to brew coffee because it is a teapot."
+    },
+    {
+      "status": 419,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 420,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 421,
+      "title": "Misdirected Request",
+      "detail": "The request was directed at a server unable to produce a response."
+    },
+    {
+      "status": 422,
+      "title": "Unprocessable Entity",
+      "detail": "The request was well-formed but contained semantic errors."
+    },
+    {
+      "status": 423,
+      "title": "Locked",
+      "detail": "The requested resource is locked."
+    },
+    {
+      "status": 424,
+      "title": "Failed Dependency",
+      "detail": "The request failed due to a previous request failure."
+    },
+    {
+      "status": 425,
+      "title": "Too Early",
+      "detail": "The server is unwilling to process a request that might be replayed."
+    },
+    {
+      "status": 426,
+      "title": "Upgrade Required",
+      "detail": "The client must upgrade to a different protocol."
+    },
+    {
+      "status": 427,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 428,
+      "title": "Precondition Required",
+      "detail": "The request must be conditional."
+    },
+    {
+      "status": 429,
+      "title": "Too Many Requests",
+      "detail": "Too many requests have been sent in a given amount of time."
+    },
+    {
+      "status": 430,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 431,
+      "title": "Request Header Fields Too Large",
+      "detail": "The request headers are too large."
+    },
+    {
+      "status": 432,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 433,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 434,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 435,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 436,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 437,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 438,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 439,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 440,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 441,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 442,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 443,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 444,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 445,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 446,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 447,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 448,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 449,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 450,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 451,
+      "title": "Unavailable For Legal Reasons",
+      "detail": "The resource is unavailable for legal reasons."
+    },
+    {
+      "status": 452,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 453,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 454,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 455,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 456,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 457,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 458,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 459,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 460,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 461,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 462,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 463,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 464,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 465,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 466,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 467,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 468,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 469,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 470,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 471,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 472,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 473,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 474,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 475,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 476,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 477,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 478,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 479,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 480,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 481,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 482,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 483,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 484,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 485,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 486,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 487,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 488,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 489,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 490,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 491,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 492,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 493,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 494,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 495,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 496,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 497,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 498,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 499,
+      "title": "Unknown Client Error",
+      "detail": "A client error occurred."
+    },
+    {
+      "status": 500,
+      "title": "Internal Server Error",
+      "detail": "The server encountered an unexpected condition."
+    },
+    {
+      "status": 501,
+      "title": "Not Implemented",
+      "detail": "The server does not support the functionality required."
+    },
+    {
+      "status": 502,
+      "title": "Bad Gateway",
+      "detail": "The server received an invalid response from an upstream server."
+    },
+    {
+      "status": 503,
+      "title": "Service Unavailable",
+      "detail": "The server is currently unavailable."
+    },
+    {
+      "status": 504,
+      "title": "Gateway Timeout",
+      "detail": "The server did not receive a timely response from an upstream server."
+    },
+    {
+      "status": 505,
+      "title": "HTTP Version Not Supported",
+      "detail": "The HTTP version used in the request is not supported."
+    },
+    {
+      "status": 506,
+      "title": "Variant Also Negotiates",
+      "detail": "The server has an internal configuration error."
+    },
+    {
+      "status": 507,
+      "title": "Insufficient Storage",
+      "detail": "The server has insufficient storage to complete the request."
+    },
+    {
+      "status": 508,
+      "title": "Loop Detected",
+      "detail": "The server detected an infinite loop while processing the request."
+    },
+    {
+      "status": 509,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 510,
+      "title": "Not Extended",
+      "detail": "Further extensions to the request are required."
+    },
+    {
+      "status": 511,
+      "title": "Network Authentication Required",
+      "detail": "Network authentication is required to access this resource."
+    },
+    {
+      "status": 512,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 513,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 514,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 515,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 516,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 517,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 518,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 519,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 520,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 521,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 522,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 523,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 524,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 525,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 526,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 527,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 528,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 529,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 530,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 531,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 532,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 533,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 534,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 535,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 536,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 537,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 538,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 539,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 540,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 541,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 542,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 543,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 544,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 545,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 546,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 547,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 548,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 549,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 550,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 551,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 552,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 553,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 554,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 555,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 556,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 557,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 558,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 559,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 560,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 561,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 562,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 563,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 564,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 565,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 566,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 567,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 568,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 569,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 570,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 571,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 572,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 573,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 574,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 575,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 576,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 577,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 578,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 579,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 580,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 581,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 582,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 583,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 584,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 585,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 586,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 587,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 588,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 589,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 590,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 591,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 592,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 593,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 594,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 595,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 596,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 597,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 598,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    },
+    {
+      "status": 599,
+      "title": "Unknown Server Error",
+      "detail": "A server error occurred."
+    }
+  ]
+}
