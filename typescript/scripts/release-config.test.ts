@@ -30,7 +30,7 @@ interface Workflow {
 const TRUSTED_PUBLISHING_MIN_NPM = "11.5.1";
 
 const workflowsDir = fileURLToPath(
-  new URL("../.github/workflows/", import.meta.url),
+  new URL("../../.github/workflows/", import.meta.url),
 );
 const workflowFiles = readdirSync(workflowsDir).filter((name) =>
   /\.ya?ml$/.test(name),
@@ -177,5 +177,74 @@ describe("every workflow", () => {
         )
         .map(({ file }) => file),
     ).toEqual([]);
+  });
+});
+
+describe("the TypeScript package's place in the repository", () => {
+  const packageDir = fileURLToPath(new URL("../", import.meta.url));
+  const read = (path: string): string =>
+    readFileSync(join(packageDir, path), "utf8");
+  const releaseConfig = JSON.parse(read(".releaserc.json")) as {
+    tagFormat: string;
+    plugins: (string | [string, Record<string, unknown>])[];
+  };
+  const pluginNames = releaseConfig.plugins.map((plugin) =>
+    typeof plugin === "string" ? plugin : plugin[0],
+  );
+
+  it("tags releases with the language prefix", () => {
+    expect(releaseConfig.tagFormat).toBe("typescript-v${version}");
+  });
+
+  it("analyzes only the commits that touch the package or the conformance suite", () => {
+    expect(pluginNames[0]).toBe("./scripts/release-paths.ts");
+    expect(releaseConfig.plugins[0]![1]).toMatchObject({
+      paths: ["typescript/", "conformance/"],
+      preset: "conventionalcommits",
+    });
+    expect(pluginNames).not.toContain("@semantic-release/commit-analyzer");
+    expect(pluginNames).not.toContain(
+      "@semantic-release/release-notes-generator",
+    );
+  });
+
+  it("names its directory for npm provenance and links", () => {
+    const manifest = JSON.parse(read("package.json")) as {
+      repository: { directory?: string };
+    };
+    expect(manifest.repository.directory).toBe("typescript");
+  });
+
+  it("publishes the same license the repository carries", () => {
+    expect(read("LICENSE")).toBe(read("../LICENSE"));
+  });
+
+  it("runs every CI command from typescript/", () => {
+    const workflow = ci.workflow as Workflow & {
+      defaults?: { run?: { "working-directory"?: string } };
+    };
+    expect(workflow.defaults?.run?.["working-directory"]).toBe("typescript");
+    const pnpmSetups = Object.values(workflow.jobs).flatMap((job) =>
+      (job.steps ?? []).filter((step) =>
+        step.uses?.startsWith("pnpm/action-setup@"),
+      ),
+    );
+    expect(pnpmSetups.length).toBeGreaterThan(0);
+    for (const step of pnpmSetups)
+      expect(step.with).toEqual({
+        package_json_file: "typescript/package.json",
+      });
+  });
+
+  it("runs CI for changes to the package, the conformance suite, or itself", () => {
+    const on = ci.workflow.on as Record<string, { paths?: string[] }>;
+    const expected = [
+      "typescript/**",
+      "conformance/**",
+      ".github/workflows/ci.yml",
+      ".github/codecov.yml",
+    ];
+    expect(on.push?.paths).toEqual(expected);
+    expect(on.pull_request?.paths).toEqual(expected);
   });
 });

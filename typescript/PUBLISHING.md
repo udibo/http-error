@@ -7,7 +7,16 @@ call for a release (`feat` is a minor release, `fix`, `perf`, and `chore(deps)`
 are patch releases). While the version is 0.x, breaking changes also release a
 minor version, so a `BREAKING CHANGE` footer never produces 1.0.0 on its own.
 
-The release job in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) only
+The package lives in the repository's `typescript/` directory, and every
+command below runs from there. Releases are tagged `typescript-v<version>`
+(`typescript-v0.12.1` marks the last release made from the repository root, whose
+tags were the bare version), so each language's package keeps its own version
+line. Only commits that touch `typescript/` or `conformance/` count toward a
+release: `scripts/release-paths.ts` filters the commits before
+`@semantic-release/commit-analyzer` and `@semantic-release/release-notes-generator`
+see them, so a commit to another language's package releases nothing here.
+
+The release job in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) only
 runs when the repository variable `RELEASE_ENABLED` is `true`. Setting it to
 anything else is the off switch: merging to `main` then runs the checks and
 publishes nothing.
@@ -64,10 +73,10 @@ and it installs one exact npm of at least 11.5.1, the first with trusted
 publishing. The secret check matches names literally, so it is a guard against
 mistakes, not against a deliberately obfuscated reference.
 
-semantic-release verifies npm authentication on every push to `main`, before it
-decides whether a release is due. While releases are enabled, a missing,
-misconfigured, or expired trusted publisher turns the release job red on every
-push, before anything is published.
+semantic-release verifies npm authentication on every push to `main` that CI
+runs for, before it decides whether a release is due. While releases are
+enabled, a missing, misconfigured, or expired trusted publisher turns the
+release job red on every such push, before anything is published.
 
 The release job pushes the release commit and tag with the job's
 `GITHUB_TOKEN`, which works because `main` has no ruleset requiring pull
@@ -94,11 +103,12 @@ same steps on Node 22, 24, and 26.
 ## What the release does
 
 - Computes the next version from the commits since the last tag.
-- Updates the version in `package.json` and `jsr.json`.
+- Updates the version in `typescript/package.json` and `typescript/jsr.json`.
 - Publishes `dist/` to npm (`pnpm build` runs before semantic-release because
   npm publishes the built `dist/`) and the TypeScript sources in `src/` to
   JSR.
-- Commits the version files, tags the release, and creates the GitHub release.
+- Commits the version files, tags the release `typescript-v<version>`, and
+  creates the GitHub release.
 
 A release is not a transaction across Git, npm, and JSR. If publication fails
 partway, inspect all three before re-running. npm and JSR versions are
