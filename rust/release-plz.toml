@@ -1,0 +1,14 @@
+# Releases run only when the repository variable RUST_RELEASE_ENABLED is
+# "true" (.github/workflows/rust-release.yml). release-plz reads the
+# conventional commits that touch each crate, runs cargo-semver-checks against
+# the version on crates.io to pick the bump, and tags `<crate>-v<version>`, so
+# Rust tags never collide with the TypeScript package's bare version tags.
+[workspace]
+changelog_update = true
+semver_check = true
+git_release_enable = true
+git_tag_name = "{{ package }}-v{{ version }}"
+git_release_name = "{{ package }} v{{ version }}"
+
+[changelog]
+protect_breaking_commits = true

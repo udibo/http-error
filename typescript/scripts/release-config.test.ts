@@ -144,13 +144,14 @@ describe("release job", () => {
 });
 
 describe("every workflow", () => {
-  it("runs no job but the release job in an environment", () => {
+  it("runs no job but the two release jobs in an environment", () => {
     expect(jobsMatching((job) => environmentName(job) !== undefined)).toEqual([
       "ci.yml: release",
+      "rust-release.yml: release",
     ]);
   });
 
-  it("lets no job but the release job mint an OIDC token", () => {
+  it("lets no job but the two release jobs mint an OIDC token", () => {
     expect(
       workflows
         .filter(({ workflow }) => grantsIdToken(workflow.permissions))
@@ -158,7 +159,16 @@ describe("every workflow", () => {
     ).toEqual([]);
     expect(jobsMatching((job) => grantsIdToken(job.permissions))).toEqual([
       "ci.yml: release",
+      "rust-release.yml: release",
     ]);
+  });
+
+  it("publishes crates only from the crates-io environment, once RUST_RELEASE_ENABLED is set", () => {
+    const rustRelease = workflows.find(
+      ({ file }) => file === "rust-release.yml",
+    )!.workflow.jobs.release!;
+    expect(environmentName(rustRelease)).toBe("crates-io");
+    expect(rustRelease.if).toBe("vars.RUST_RELEASE_ENABLED == 'true'");
   });
 
   it("runs no workflow on pull_request_target", () => {

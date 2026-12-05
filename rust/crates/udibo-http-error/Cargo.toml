@@ -1,0 +1,36 @@
+[package]
+name = "udibo-http-error"
+description = "HTTP errors that serialize to RFC 9457 problem details, with the same behavior as the @udibo/http-error TypeScript package."
+readme = "README.md"
+include = ["src/**", "README.md", "LICENSE"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+categories.workspace = true
+keywords.workspace = true
+
+[features]
+default = []
+# `IntoResponse` for axum.
+axum = ["dep:axum-core"]
+
+[dependencies]
+axum-core = { workspace = true, optional = true }
+http.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+http-body-util.workspace = true
+tokio.workspace = true
+axum-core.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

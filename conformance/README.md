@@ -12,10 +12,12 @@ Three sections:
   `expected` response or an `error`.
   - `input` members are the error's options: `status`, `message`, `title`,
     `detail`, `type`, `instance`, `extensions`, `headers` and `expose`. A
-    missing member means the option is not set.
+    missing member means the option is not set. A header's value is a string,
+    or a list of strings for a field sent more than once, in order.
   - `expected.status` is the response status; `expected.expose` is the error's
     `expose` value; `expected.headers` is the complete set of response headers,
-    names lowercased, one value per name (no case repeats a header);
+    names lowercased, each value a string, or a list of strings in order for a
+    field sent more than once (`set-cookie`);
     `expected.body` is the JSON response body. Compare bodies as JSON values:
     member order is not significant.
   - `error: "invalid status"` means constructing the error must fail.
@@ -36,6 +38,14 @@ The rules the cases pin:
   set, and so does an empty parsed `title` or `detail`.
 - An extension named `type`, `status`, `title`, `detail` or `instance` is never
   serialized. Any other member, `__proto__` included, is.
+- JSON member names are case-sensitive: `Status` and `Title` are extensions,
+  never the problem's `status` or `title`, when parsing and serializing.
+- A header field set more than once, such as `set-cookie`, keeps every value in
+  order.
+- Extension values keep their JSON type and shape: an empty object stays an
+  object, an empty list stays a list, an object with keys `"0"` and `"1"` stays
+  an object, and `false`, `0` and `null` survive inside nested values. A title or
+  detail of `"0"` is set, not empty.
 - `content-type` defaults to `application/problem+json`.
 - Parsing ignores a leading UTF-8 byte-order mark. It takes the body's
   `status` when it is a JSON number whose value is an integer from 400 to 599
@@ -46,3 +56,12 @@ The rules the cases pin:
   detail is replaced by the default.
 - A body that is not a JSON object with a non-null `status`, `title` or `type`
   member gives an unexposed error with the default title and detail.
+
+## Numbers in extensions
+
+Every package exchanges integers from -9007199254740991 through
+9007199254740991 exactly (the I-JSON range, RFC 7493 §2.2). Outside that range
+a package may lose precision: carry a larger ID or counter as a decimal string,
+which every package passes through unchanged. A package keeps the caller's JSON
+type: it never quotes a number it received, and never rounds one to imitate
+another language. The vectors use only integers inside the range.
