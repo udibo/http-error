@@ -5,7 +5,16 @@
     [
       "./scripts/release-paths.ts",
       {
-        "paths": ["typescript/", "conformance/"],
+        "paths": [
+          "typescript/src/",
+          "!typescript/src/**/*.test.ts",
+          "typescript/README.md",
+          "typescript/LICENSE",
+          "typescript/package.json",
+          "typescript/jsr.json",
+          "typescript/tsconfig.json",
+          "typescript/tsconfig.build.json"
+        ],
         "preset": "conventionalcommits",
         "releaseRules": [
           {

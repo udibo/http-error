@@ -10,10 +10,15 @@ minor version, so a `BREAKING CHANGE` footer never produces 1.0.0 on its own.
 The package lives in the repository's `typescript/` directory, and every
 command below runs from there. Releases are still tagged with the bare version
 (`0.12.1`); a language prefix waits until a second package releases from this
-repository, matching `udibo/oauth2`. Only commits that touch `typescript/` or `conformance/` count toward a
-release: `scripts/release-paths.ts` filters the commits before
-`@semantic-release/commit-analyzer` and `@semantic-release/release-notes-generator`
-see them, so a commit to another language's package releases nothing here.
+repository, matching `udibo/oauth2`. Only commits that change a file the npm or JSR package
+publishes count toward a release: the non-test files in `src/`, `README.md`,
+`LICENSE`, `package.json`, `jsr.json` and the two `tsconfig` files that shape
+the build (`paths` in `.releaserc.json`). `scripts/release-paths.ts` filters the
+commits before `@semantic-release/commit-analyzer` and
+`@semantic-release/release-notes-generator` see them, so a commit that changes
+only tests, scripts, examples, CI, the conformance vectors or another
+language's package releases nothing here. The package embeds nothing from
+`conformance/`; only `src/conformance.test.ts` reads it.
 
 The release job in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) only
 runs when the repository variable `RELEASE_ENABLED` is `true`. Setting it to
