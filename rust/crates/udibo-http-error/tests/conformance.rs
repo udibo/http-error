@@ -59,10 +59,16 @@ fn build(input: &Value) -> Result<HttpError, String> {
     if let Some(headers) = input.get("headers") {
         let mut map = HeaderMap::new();
         for (name, value) in headers.as_object().unwrap() {
-            map.insert(
-                HeaderName::try_from(name.as_str()).unwrap(),
-                HeaderValue::try_from(value.as_str().unwrap()).unwrap(),
-            );
+            let values = match value {
+                Value::Array(values) => values.clone(),
+                value => vec![value.clone()],
+            };
+            for value in values {
+                map.append(
+                    HeaderName::try_from(name.as_str()).unwrap(),
+                    HeaderValue::try_from(value.as_str().unwrap()).unwrap(),
+                );
+            }
         }
         builder = builder.headers(map);
     }
@@ -74,9 +80,17 @@ fn build(input: &Value) -> Result<HttpError, String> {
 
 fn headers_json(headers: &HeaderMap) -> Value {
     let mut map = Map::new();
-    for (name, value) in headers {
-        let previous = map.insert(name.as_str().to_owned(), json!(value.to_str().unwrap()));
-        assert!(previous.is_none(), "header {name} repeats");
+    for name in headers.keys() {
+        let values: Vec<Value> = headers
+            .get_all(name)
+            .iter()
+            .map(|value| json!(value.to_str().unwrap()))
+            .collect();
+        let value = match <[Value; 1]>::try_from(values) {
+            Ok([value]) => value,
+            Err(values) => Value::Array(values),
+        };
+        map.insert(name.as_str().to_owned(), value);
     }
     Value::Object(map)
 }

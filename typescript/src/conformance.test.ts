@@ -4,13 +4,15 @@ import { describe, expect, it } from "vitest";
 
 import { HttpError, type HttpErrorOptions } from "./mod.ts";
 
+type VectorHeaders = Record<string, string | string[]>;
+
 interface SerializeCase {
   name: string;
-  input: HttpErrorOptions;
+  input: Omit<HttpErrorOptions, "headers"> & { headers?: VectorHeaders };
   expected?: {
     status: number;
     expose: boolean;
-    headers: Record<string, string>;
+    headers: VectorHeaders;
     body: Record<string, unknown>;
   };
   error?: "invalid status";
@@ -41,16 +43,42 @@ const vectors = JSON.parse(
   defaults: { status: number; title: string; detail: string }[];
 };
 
+function toOptions({
+  headers,
+  ...input
+}: SerializeCase["input"]): HttpErrorOptions {
+  if (headers === undefined) return input;
+  const fields = new Headers();
+  for (const [name, value] of Object.entries(headers)) {
+    for (const item of typeof value === "string" ? [value] : value) {
+      fields.append(name, item);
+    }
+  }
+  return { ...input, headers: fields };
+}
+
+function fromHeaders(headers: Headers): VectorHeaders {
+  const fields: VectorHeaders = {};
+  for (const [name, value] of headers) {
+    const previous = fields[name];
+    fields[name] =
+      previous === undefined
+        ? value
+        : [...(typeof previous === "string" ? [previous] : previous), value];
+  }
+  return fields;
+}
+
 describe("problem-details vectors: serialize", () => {
   it.each(vectors.serialize.filter((vector) => vector.expected))(
     "$name",
     async ({ input, expected }) => {
-      const error = new HttpError(input);
+      const error = new HttpError(toOptions(input));
       const response = error.getResponse();
       expect({
         status: response.status,
         expose: error.expose,
-        headers: Object.fromEntries(response.headers),
+        headers: fromHeaders(response.headers),
         body: await response.json(),
       }).toEqual(expected);
     },
@@ -59,7 +87,7 @@ describe("problem-details vectors: serialize", () => {
   it.each(vectors.serialize.filter((vector) => vector.error))(
     "$name",
     ({ input }) => {
-      expect(() => new HttpError(input)).toThrow(RangeError);
+      expect(() => new HttpError(toOptions(input))).toThrow(RangeError);
     },
   );
 });

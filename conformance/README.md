@@ -12,10 +12,12 @@ Three sections:
   `expected` response or an `error`.
   - `input` members are the error's options: `status`, `message`, `title`,
     `detail`, `type`, `instance`, `extensions`, `headers` and `expose`. A
-    missing member means the option is not set.
+    missing member means the option is not set. A header's value is a string,
+    or a list of strings for a field sent more than once, in order.
   - `expected.status` is the response status; `expected.expose` is the error's
     `expose` value; `expected.headers` is the complete set of response headers,
-    names lowercased, one value per name (no case repeats a header);
+    names lowercased, each value a string, or a list of strings in order for a
+    field sent more than once (`set-cookie`);
     `expected.body` is the JSON response body. Compare bodies as JSON values:
     member order is not significant.
   - `error: "invalid status"` means constructing the error must fail.
@@ -36,6 +38,10 @@ The rules the cases pin:
   set, and so does an empty parsed `title` or `detail`.
 - An extension named `type`, `status`, `title`, `detail` or `instance` is never
   serialized. Any other member, `__proto__` included, is.
+- JSON member names are case-sensitive: `Status` and `Title` are extensions,
+  never the problem's `status` or `title`, when parsing and serializing.
+- A header field set more than once, such as `set-cookie`, keeps every value in
+  order.
 - `content-type` defaults to `application/problem+json`.
 - Parsing ignores a leading UTF-8 byte-order mark. It takes the body's
   `status` when it is a JSON number whose value is an integer from 400 to 599

@@ -394,6 +394,59 @@
       }
     },
     {
+      "name": "keeps extensions whose names differ from a standard member only by case",
+      "input": {
+        "status": 404,
+        "message": "No such user.",
+        "extensions": {
+          "Status": 418,
+          "Title": "Other"
+        }
+      },
+      "expected": {
+        "status": 404,
+        "expose": true,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "status": 404,
+          "title": "Not Found",
+          "detail": "No such user.",
+          "Status": 418,
+          "Title": "Other"
+        }
+      }
+    },
+    {
+      "name": "sends every value of a repeated header in order",
+      "input": {
+        "status": 400,
+        "headers": {
+          "Set-Cookie": [
+            "session=; Path=/; Max-Age=0",
+            "theme=dark; Path=/; Expires=Wed, 09 Jun 2027 10:18:14 GMT"
+          ]
+        }
+      },
+      "expected": {
+        "status": 400,
+        "expose": true,
+        "headers": {
+          "content-type": "application/problem+json",
+          "set-cookie": [
+            "session=; Path=/; Max-Age=0",
+            "theme=dark; Path=/; Expires=Wed, 09 Jun 2027 10:18:14 GMT"
+          ]
+        },
+        "body": {
+          "status": 400,
+          "title": "Bad Request",
+          "detail": "The server cannot process the request due to a client error."
+        }
+      }
+    },
+    {
       "name": "refuses status 399",
       "input": {
         "status": 399
@@ -695,6 +748,37 @@
             "admin": true
           }
         }
+      }
+    },
+    {
+      "name": "matches standard member names exactly, keeping other cases as extensions",
+      "input": {
+        "status": 400,
+        "body": "{\"status\":404,\"Status\":418,\"title\":\"Report\",\"Title\":\"Other\"}"
+      },
+      "expected": {
+        "status": 404,
+        "expose": true,
+        "title": "Report",
+        "detail": "The requested resource could not be found.",
+        "extensions": {
+          "Status": 418,
+          "Title": "Other"
+        }
+      }
+    },
+    {
+      "name": "treats a body with only a capitalised Status as not a problem",
+      "input": {
+        "status": 400,
+        "body": "{\"Status\":418}"
+      },
+      "expected": {
+        "status": 400,
+        "expose": false,
+        "title": "Bad Request",
+        "detail": "The server cannot process the request due to a client error.",
+        "extensions": {}
       }
     }
   ],

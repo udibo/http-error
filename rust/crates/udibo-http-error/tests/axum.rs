@@ -40,3 +40,35 @@ async fn keeps_a_server_error_message_out_of_the_body() {
     let body = response.into_body().collect().await.unwrap().to_bytes();
     assert!(!String::from_utf8_lossy(&body).contains("hunter2"));
 }
+
+#[test]
+fn sends_every_value_of_a_repeated_header_in_order() {
+    let mut cookies = udibo_http_error::HeaderMap::new();
+    cookies.append(
+        header::SET_COOKIE,
+        HeaderValue::from_static("session=; Max-Age=0"),
+    );
+    cookies.append(
+        header::SET_COOKIE,
+        HeaderValue::from_static("theme=dark; Expires=Wed, 09 Jun 2027 10:18:14 GMT"),
+    );
+    let response = HttpError::builder()
+        .status(400)
+        .headers(cookies)
+        .build()
+        .unwrap()
+        .into_response();
+    let values: Vec<&str> = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|value| value.to_str().unwrap())
+        .collect();
+    assert_eq!(
+        values,
+        [
+            "session=; Max-Age=0",
+            "theme=dark; Expires=Wed, 09 Jun 2027 10:18:14 GMT"
+        ],
+    );
+}
