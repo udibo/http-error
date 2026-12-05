@@ -41,7 +41,11 @@ assert_eq!(failed.detail(), "The server encountered an unexpected condition.");
 | `content-type` header | `application/problem+json`. |
 
 An extension named `type`, `status`, `title`, `detail` or `instance` is never
-serialized, so it cannot replace a standard member.
+serialized, so it cannot replace a standard member. Extension values keep
+their JSON type. Integers from -9007199254740991 through 9007199254740991 are
+exchanged exactly with every other http-error package; send a larger ID or
+counter as a decimal string, since the TypeScript package reads JSON numbers as
+64-bit floats.
 
 ## Responses
 
