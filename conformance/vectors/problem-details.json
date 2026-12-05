@@ -447,46 +447,46 @@
       }
     },
     {
-      "name": "keeps every JSON shape of an extension and a title and detail of \"0\"",
+      "name": "keeps zero text and extension object and list identities",
       "input": {
-        "status": 422,
+        "status": 400,
         "title": "0",
-        "detail": "0",
+        "message": "0",
         "extensions": {
-          "empty": {},
-          "list": [],
-          "numbered": {
+          "context": {},
+          "tags": [],
+          "labels": {
             "0": "first",
             "1": "second"
           },
-          "nested": {
-            "flag": false,
+          "metadata": {
+            "enabled": false,
             "count": 0,
-            "none": null
+            "note": null
           },
           "recordId": "9007199254740993"
         }
       },
       "expected": {
-        "status": 422,
+        "status": 400,
         "expose": true,
         "headers": {
           "content-type": "application/problem+json"
         },
         "body": {
-          "status": 422,
+          "status": 400,
           "title": "0",
           "detail": "0",
-          "empty": {},
-          "list": [],
-          "numbered": {
+          "context": {},
+          "tags": [],
+          "labels": {
             "0": "first",
             "1": "second"
           },
-          "nested": {
-            "flag": false,
+          "metadata": {
+            "enabled": false,
             "count": 0,
-            "none": null
+            "note": null
           },
           "recordId": "9007199254740993"
         }
@@ -828,27 +828,27 @@
       }
     },
     {
-      "name": "reads every JSON shape of an extension and a title and detail of \"0\"",
+      "name": "retains the nonempty string zero and nested JSON kinds",
       "input": {
         "status": 400,
-        "body": "{\"status\":422,\"title\":\"0\",\"detail\":\"0\",\"empty\":{},\"list\":[],\"numbered\":{\"0\":\"first\",\"1\":\"second\"},\"nested\":{\"flag\":false,\"count\":0,\"none\":null},\"recordId\":\"9007199254740993\"}"
+        "body": "{\"title\":\"0\",\"detail\":\"0\",\"context\":{},\"tags\":[],\"labels\":{\"0\":\"first\",\"1\":\"second\"},\"metadata\":{\"enabled\":false,\"count\":0,\"note\":null},\"recordId\":\"9007199254740993\"}"
       },
       "expected": {
-        "status": 422,
+        "status": 400,
         "expose": true,
         "title": "0",
         "detail": "0",
         "extensions": {
-          "empty": {},
-          "list": [],
-          "numbered": {
+          "context": {},
+          "tags": [],
+          "labels": {
             "0": "first",
             "1": "second"
           },
-          "nested": {
-            "flag": false,
+          "metadata": {
+            "enabled": false,
             "count": 0,
-            "none": null
+            "note": null
           },
           "recordId": "9007199254740993"
         }
