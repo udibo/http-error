@@ -19,6 +19,9 @@ impl HttpError {
     /// - `title`, `type` and `instance` are kept when they are non-empty
     ///   strings; a member of the wrong JSON type, or `null`, is ignored. Every
     ///   other member becomes an extension.
+    /// - The body is read as strict UTF-8 after one optional leading
+    ///   byte-order mark. A body in another encoding, such as Latin-1 or
+    ///   UTF-16, is not a problem.
     /// - A body that is not a JSON object with a non-null `status`, `title` or
     ///   `type` gives an unexposed error with the default title and detail.
     ///

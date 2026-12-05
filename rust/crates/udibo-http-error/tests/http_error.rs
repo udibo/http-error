@@ -181,3 +181,21 @@ fn ignores_a_status_too_large_for_a_status_code() {
     let error = HttpError::from_problem_body(404, br#"{"status": -404, "title": "x"}"#);
     assert_eq!(error.status().as_u16(), 404);
 }
+
+#[test]
+fn reads_a_body_that_is_not_utf8_as_not_a_problem() {
+    let latin1 = b"{\"title\":\"Caf\xe9\",\"status\":422}";
+    let error = HttpError::from_problem_body(409, latin1);
+    assert_eq!(error.status().as_u16(), 409);
+    assert!(!error.expose());
+    assert_eq!(error.title(), "Conflict");
+    assert!(error.extensions().is_empty());
+}
+
+#[test]
+fn ignores_only_one_byte_order_mark() {
+    let body = b"\xEF\xBB\xBF\xEF\xBB\xBF{\"title\":\"x\",\"status\":422}";
+    let error = HttpError::from_problem_body(409, body);
+    assert_eq!(error.status().as_u16(), 409);
+    assert!(!error.expose());
+}

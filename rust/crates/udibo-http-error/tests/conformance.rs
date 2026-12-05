@@ -95,6 +95,21 @@ fn headers_json(headers: &HeaderMap) -> Value {
     Value::Object(map)
 }
 
+fn body_bytes(input: &Value) -> Vec<u8> {
+    match (input.get("body"), input.get("body_hex")) {
+        (Some(body), None) => body.as_str().unwrap().as_bytes().to_vec(),
+        (None, Some(hex)) => {
+            let hex = hex.as_str().unwrap();
+            assert_eq!(hex.len() % 2, 0, "body_hex has an odd length");
+            (0..hex.len())
+                .step_by(2)
+                .map(|index| u8::from_str_radix(&hex[index..index + 2], 16).unwrap())
+                .collect()
+        }
+        _ => panic!("a parse input has exactly one of body and body_hex"),
+    }
+}
+
 #[test]
 fn serialize() {
     let cases = section("serialize");
@@ -135,8 +150,7 @@ fn parse() {
         let name = case["name"].as_str().unwrap();
         let input = &case["input"];
         let status = u16::try_from(input["status"].as_u64().unwrap()).unwrap();
-        let error =
-            HttpError::from_problem_body(status, input["body"].as_str().unwrap().as_bytes());
+        let error = HttpError::from_problem_body(status, &body_bytes(input));
         let expected = &case["expected"];
         assert_eq!(
             json!(error.status().as_u16()),
