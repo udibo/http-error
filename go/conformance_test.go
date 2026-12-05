@@ -178,7 +178,7 @@ func TestVectors(t *testing.T) {
 	}
 	for i, v := range vectors.Defaults {
 		t.Run("defaults/"+strconv.Itoa(v.Status), func(t *testing.T) {
-			e, err := httperror.New(httperror.Options{Status: v.Status, Expose: new(false)})
+			e, err := httperror.New(httperror.Options{Status: &v.Status, Expose: new(false)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -193,7 +193,7 @@ func TestFromAndOwnership(t *testing.T) {
 	cause := errors.New("database unavailable")
 	h := http.Header{"Set-Cookie": {"a=1", "b=2"}}
 	value := json.RawMessage(`"secretary"`)
-	e, err := httperror.New(httperror.Options{Status: 503, Message: cause.Error(), Cause: cause, Headers: h, Extensions: map[string]json.RawMessage{"role": value}})
+	e, err := httperror.New(httperror.Options{Status: new(503), Message: cause.Error(), Cause: cause, Headers: h, Extensions: map[string]json.RawMessage{"role": value}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,5 +210,11 @@ func TestFromAndOwnership(t *testing.T) {
 	b, err := json.Marshal(p)
 	if err != nil || !bytes.Contains(b, []byte(`"role":"secretary"`)) {
 		t.Fatalf("%s: %v", b, err)
+	}
+}
+
+func TestExplicitZeroStatus(t *testing.T) {
+	if _, err := httperror.New(httperror.Options{Status: new(0)}); err == nil {
+		t.Fatal("accepted an explicit zero status")
 	}
 }

@@ -10,10 +10,10 @@ import (
 	"net/http"
 )
 
-// Options describes an error. Status zero defaults to 500. Detail, when
+// Options describes an error. An omitted status defaults to 500. Detail, when
 // supplied, is public even when the diagnostic Message is hidden.
 type Options struct {
-	Status                         int
+	Status                         *int
 	Message, Title, Type, Instance string
 	Detail                         *string
 	Expose                         *bool
@@ -35,13 +35,14 @@ type Error struct {
 
 // New builds a problem with its own copies of the headers and extensions.
 func New(o Options) (*Error, error) {
-	if o.Status == 0 {
-		o.Status = 500
+	status := http.StatusInternalServerError
+	if o.Status != nil {
+		status = *o.Status
 	}
-	if !validStatus(o.Status) {
-		return nil, fmt.Errorf("invalid HTTP error status %d", o.Status)
+	if !validStatus(status) {
+		return nil, fmt.Errorf("invalid HTTP error status %d", status)
 	}
-	e := build(o)
+	e := build(status, o)
 	e.headers = make(http.Header, len(o.Headers)+1)
 	for field, values := range o.Headers {
 		for _, value := range values {
@@ -68,9 +69,9 @@ func New(o Options) (*Error, error) {
 
 const mediaType = "application/problem+json"
 
-func build(o Options) *Error {
-	title, detail := defaults(o.Status)
-	expose := o.Status < 500
+func build(status int, o Options) *Error {
+	title, detail := defaults(status)
+	expose := status < 500
 	if o.Expose != nil {
 		expose = *o.Expose
 	}
@@ -86,7 +87,7 @@ func build(o Options) *Error {
 	if message == "" && o.Detail != nil {
 		message = *o.Detail
 	}
-	return &Error{status: o.Status, title: title, detail: detail, message: message,
+	return &Error{status: status, title: title, detail: detail, message: message,
 		expose: expose, cause: o.Cause, problemType: o.Type, instance: o.Instance,
 		headers: http.Header{"Content-Type": {mediaType}}, extensions: make(map[string]json.RawMessage)}
 }
@@ -136,17 +137,22 @@ func From(err error) *Error {
 		copy.headers = http.Header{"Content-Type": {mediaType}}
 		return &copy
 	}
-	o := Options{Status: 500, Cause: err}
+	status := http.StatusInternalServerError
+	o := Options{Cause: err}
 	if err != nil {
 		o.Message = err.Error()
 	}
-	var source interface{ StatusCode() int }
+	var source interface {
+		error
+		StatusCode() int
+	}
 	if errors.As(err, &source) {
-		if status := source.StatusCode(); validStatus(status) {
-			o.Status = status
+		if n := source.StatusCode(); validStatus(n) {
+			status = n
+			o.Message = source.Error()
 		}
 	}
-	return build(o)
+	return build(status, o)
 }
 
 // MarshalJSON encodes only the public problem members and its extensions.

@@ -39,7 +39,7 @@ func Parse(status int, body []byte) *Error {
 		_ = json.Unmarshal(members[name], &s)
 		return s
 	}
-	e := build(Options{Status: status, Title: member("title"), Message: member("detail"), Type: member("type"), Instance: member("instance")})
+	e := build(status, Options{Title: member("title"), Message: member("detail"), Type: member("type"), Instance: member("instance")})
 	for name, value := range members {
 		if !standard(name) {
 			e.extensions[name] = value
@@ -53,7 +53,7 @@ func unreadable(status int, cause error) *Error {
 		status = 500
 	}
 	expose := false
-	return build(Options{Status: status, Message: "could not read problem details", Expose: &expose, Cause: cause})
+	return build(status, Options{Message: "could not read problem details", Expose: &expose, Cause: cause})
 }
 
 // FromResponse consumes the body without closing it. The caller owns the body
