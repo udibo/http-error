@@ -113,7 +113,7 @@ func TestVectors(t *testing.T) {
 			err := dec.Decode(&in)
 			// A fractional status cannot enter the typed constructor.
 			var typeErr *json.UnmarshalTypeError
-			if v.Error == "invalid status" && errors.As(err, &typeErr) && typeErr.Field == "status" {
+			if v.Error == "invalid status" && errors.As(err, &typeErr) && typeErr.Type == reflect.TypeFor[int]() {
 				return
 			}
 			if err != nil {
