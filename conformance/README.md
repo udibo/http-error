@@ -21,9 +21,12 @@ Three sections:
     `expected.body` is the JSON response body. Compare bodies as JSON values:
     member order is not significant.
   - `error: "invalid status"` means constructing the error must fail.
-- **`parse`**: each case gives a response `input` (`status` and the raw `body`
-  text) and the `expected` error read from it: `status`, `expose`, `title`,
-  `detail`, `type` and `instance` when present, and the remaining members as
+- **`parse`**: each case gives a response `input` (`status` and exactly one of
+  `body`, the body as text to send UTF-8 encoded, or `body_hex`, the body's
+  exact bytes in hexadecimal) and the `expected` error read from it. A runner
+  builds a response from those bytes and passes it to the package's public
+  parser. The expected error has `status`, `expose`, `title`, `detail`,
+  `type` and `instance` when present, and the remaining members as
   `extensions`. The error's internal message is not pinned.
 - **`defaults`**: for every status from 400 to 599, the `title` and `detail`
   an error gets when neither is set and its message is not exposed.
@@ -47,10 +50,12 @@ The rules the cases pin:
   an object, and `false`, `0` and `null` survive inside nested values. A title or
   detail of `"0"` is set, not empty.
 - `content-type` defaults to `application/problem+json`.
-- Parsing ignores a leading UTF-8 byte-order mark. It takes the body's
-  `status` when it is a JSON number whose value is an integer from 400 to 599
-  (`404`, `404.0` and `4.04e2` all count), else the response's status, else
-  500. A member of the wrong JSON type, or `null`, is ignored.
+- Parsing decodes the body as strict UTF-8 and ignores one leading UTF-8
+  byte-order mark. A body that is not valid UTF-8, such as Latin-1 or UTF-16
+  text, is not a problem (below), even when it would decode to one.
+- Parsing takes the body's `status` when it is a JSON number whose value is
+  an integer from 400 to 599 (`404`, `404.0` and `4.04e2` all count), else the
+  response's status, else 500. A member of the wrong JSON type, or `null`, is ignored.
 - A parsed `detail` is the error's message, not an explicit detail: like any
   message, it is public only when the error is exposed, so a 5xx problem's
   detail is replaced by the default.

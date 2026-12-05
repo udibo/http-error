@@ -20,7 +20,7 @@ interface SerializeCase {
 
 interface ParseCase {
   name: string;
-  input: { status: number; body: string };
+  input: { status: number } & ({ body: string } | { body_hex: string });
   expected: {
     status: number;
     expose: boolean;
@@ -92,10 +92,18 @@ describe("problem-details vectors: serialize", () => {
   );
 });
 
+function responseBody(
+  input: ParseCase["input"],
+): string | Uint8Array<ArrayBuffer> {
+  return "body" in input
+    ? input.body
+    : new Uint8Array(Buffer.from(input.body_hex, "hex"));
+}
+
 describe("problem-details vectors: parse", () => {
   it.each(vectors.parse)("$name", async ({ input, expected }) => {
     const error = await HttpError.from(
-      new Response(input.body, { status: input.status }),
+      new Response(responseBody(input), { status: input.status }),
     );
     expect({
       status: error.status,

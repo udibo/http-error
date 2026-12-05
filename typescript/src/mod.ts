@@ -268,9 +268,10 @@ export class HttpError<
    * - Any other `Error` becomes a 500 whose cause is that error.
    * - A Problem Details object becomes the error it describes; its `detail`
    *   becomes the message, which is public only when the error is exposed.
-   * - A `Response` is parsed as Problem Details, asynchronously. A body that
-   *   is not Problem Details gives an unexposed error with the response's
-   *   status (500 when that is not an error status).
+   * - A `Response` is parsed as Problem Details, asynchronously. Its body is
+   *   decoded as strict UTF-8, allowing one leading byte-order mark. A body
+   *   that is not valid UTF-8 or not Problem Details gives an unexposed error
+   *   with the response's status (500 when that is not an error status).
    * - Anything else becomes a 500 whose cause is that value.
    */
   static from<Extensions extends object = Record<string, unknown>>(
@@ -332,7 +333,11 @@ export class HttpError<
       });
     let body: unknown;
     try {
-      body = await response.json();
+      body = JSON.parse(
+        new TextDecoder("utf-8", { fatal: true }).decode(
+          await response.arrayBuffer(),
+        ),
+      );
     } catch (parseError) {
       return unparsed("could not parse problem details response", parseError);
     }

@@ -880,6 +880,62 @@
           "recordId": "9007199254740993"
         }
       }
+    },
+    {
+      "name": "utf8",
+      "input": {
+        "status": 409,
+        "body_hex": "7b227469746c65223a22436166c3a9222c22737461747573223a3432327d"
+      },
+      "expected": {
+        "status": 422,
+        "expose": true,
+        "title": "Café",
+        "detail": "The request was well-formed but contained semantic errors.",
+        "extensions": {}
+      }
+    },
+    {
+      "name": "utf8-bom",
+      "input": {
+        "status": 409,
+        "body_hex": "efbbbf7b227469746c65223a22436166c3a9222c22737461747573223a3432327d"
+      },
+      "expected": {
+        "status": 422,
+        "expose": true,
+        "title": "Café",
+        "detail": "The request was well-formed but contained semantic errors.",
+        "extensions": {}
+      }
+    },
+    {
+      "name": "utf16le-bom",
+      "input": {
+        "status": 409,
+        "body_hex": "fffe7b0022007400690074006c00650022003a002200430061006600e90022002c00220073007400610074007500730022003a003400320032007d00"
+      },
+      "expected": {
+        "status": 409,
+        "expose": false,
+        "title": "Conflict",
+        "detail": "The request conflicts with the current state of the resource.",
+        "extensions": {}
+      }
+    },
+    {
+      "name": "latin1-in-title",
+      "input": {
+        "status": 409,
+        "body_hex": "7b227469746c65223a22436166e9222c22737461747573223a3432327d"
+      },
+      "expected": {
+        "status": 409,
+        "expose": false,
+        "title": "Conflict",
+        "detail": "The request conflicts with the current state of the resource.",
+        "extensions": {}
+      }
     }
   ],
   "defaults": [

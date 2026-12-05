@@ -220,6 +220,29 @@ describe("HttpError.from", () => {
     expect(error.message).toBe("could not parse problem details response");
     expect(error.cause).toBeInstanceOf(SyntaxError);
   });
+
+  it("keeps the decoding failure of a body that is not UTF-8 as the cause", async () => {
+    const latin1 = new Uint8Array(
+      Buffer.from('{"title":"Caf\xe9","status":422}', "latin1"),
+    );
+    const error = await HttpError.from(new Response(latin1, { status: 409 }));
+    expect([error.status, error.expose, error.title]).toEqual([
+      409,
+      false,
+      "Conflict",
+    ]);
+    expect(error.message).toBe("could not parse problem details response");
+    expect(error.cause).toBeInstanceOf(TypeError);
+  });
+
+  it("ignores only one leading byte-order mark", async () => {
+    const error = await HttpError.from(
+      new Response('\uFEFF\uFEFF{"title":"x","status":422}', {
+        status: 409,
+      }),
+    );
+    expect([error.status, error.expose]).toEqual([409, false]);
+  });
 });
 
 describe("isHttpErrorLike", () => {

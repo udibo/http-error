@@ -137,6 +137,11 @@ language-neutral vectors in
 [`conformance/vectors/problem-details.json`](../conformance/vectors/problem-details.json),
 which every language's package passes.
 
+Extension values keep their JSON type. Integers from -9007199254740991 through
+9007199254740991 are exchanged exactly with every other http-error package.
+JavaScript reads JSON numbers as 64-bit floats, so send a larger ID or counter
+as a decimal string.
+
 #### `detail`
 
 `detail` is the message the client sees, so it is always safe to render. It
@@ -188,9 +193,10 @@ Converts anything caught into an `HttpError`:
 - A Problem Details object becomes the error it describes. Its `detail`
   becomes the message, so a 5xx problem's detail stays private unless you
   expose it.
-- A `Response` is parsed as Problem Details and returns a `Promise`. A body
-  that is not Problem Details gives an unexposed error with the response's
-  status (500 when that is not an error status).
+- A `Response` is parsed as Problem Details and returns a `Promise`. Its body
+  is decoded as strict UTF-8, allowing one leading byte-order mark. A body that
+  is not valid UTF-8, or not Problem Details, gives an unexposed error with the
+  response's status (500 when that is not an error status).
 - Anything else becomes a 500 whose `cause` is that value.
 
 ```ts
