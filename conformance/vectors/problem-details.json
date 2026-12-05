@@ -519,6 +519,33 @@
         "status": 404.5
       },
       "error": "invalid status"
+    },
+    {
+      "name": "preserves literal extension keys and a top-level null",
+      "input": {
+        "status": 404,
+        "message": "No such user.",
+        "extensions": {
+          "displayName": "first",
+          "display_name": "second",
+          "optionalLabel": null
+        }
+      },
+      "expected": {
+        "status": 404,
+        "expose": true,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "status": 404,
+          "title": "Not Found",
+          "detail": "No such user.",
+          "displayName": "first",
+          "display_name": "second",
+          "optionalLabel": null
+        }
+      }
     }
   ],
   "parse": [
