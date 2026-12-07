@@ -7,9 +7,11 @@ package per language.
 | Directory                    | Package                                                                                                   |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------- |
 | [`typescript/`](typescript/) | [`@udibo/http-error`](typescript/README.md) on [npm](https://www.npmjs.com/package/@udibo/http-error) and [JSR](https://jsr.io/@udibo/http-error) |
-| [`rust/`](rust/)             | [`udibo-http-error`](rust/crates/udibo-http-error/README.md), not yet published to crates.io              |
+| [`rust/`](rust/)             | [`udibo-http-error`](rust/crates/udibo-http-error/README.md) on [crates.io](https://crates.io/crates/udibo-http-error) |
+| [`go/`](go/)                 | [`github.com/udibo/http-error/go`](https://pkg.go.dev/github.com/udibo/http-error/go), released as `go/vX.Y.Z` tags |
 
-Each package is versioned and released on its own. [`conformance/`](conformance/)
+Each package is versioned and released on its own, and each is still 0.x: a
+minor release may change the API before 1.0. [`conformance/`](conformance/)
 holds the test vectors every package must pass, so the languages produce the
 same Problem Details for the same error.
 
