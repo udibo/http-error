@@ -1,8 +1,9 @@
 # Udibo HTTP Error for Rust
 
 The Rust port of [`@udibo/http-error`](../typescript/README.md), with the same
-behavior, proven by the shared [conformance vectors](../conformance/). It is not
-published to crates.io yet.
+behavior, proven by the shared [conformance vectors](../conformance/). It is
+published on [crates.io](https://crates.io/crates/udibo-http-error) and
+documented on [docs.rs](https://docs.rs/udibo-http-error).
 
 | Crate | Holds |
 | --- | --- |
