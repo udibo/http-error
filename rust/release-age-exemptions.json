@@ -1,3 +1,9 @@
 {
-  "exemptions": []
+  "exemptions": [
+    {
+      "name": "serde_json",
+      "version": "1.0.157",
+      "reason": "Fixes RUSTSEC-2026-0649 and RUSTSEC-2026-0650; approved by Kyle 2026-12-07"
+    }
+  ]
 }
