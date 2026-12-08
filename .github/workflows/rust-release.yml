@@ -58,11 +58,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: release-plz update --manifest-path rust/Cargo.toml --config rust/release-plz.toml
-      # [skip ci] keeps the release commit from starting another run. If main
-      # moved since this run started, the push fails and the next push to main
-      # releases instead, as with TypeScript.
+      # [skip ci] keeps the release commit from starting another run. The
+      # TypeScript release often commits to main while this job runs, so the
+      # commit is rebased onto it; a newer commit that changes rust/ stops this
+      # run instead, and the run that commit starts releases both.
       - name: Commit the release
         id: commit
+        env:
+          TESTED: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           if [ -z "$(git status --porcelain rust)" ]; then
             echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -74,13 +77,25 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add rust
           git commit -m "chore(release): Rust crate [skip ci]" -m "$versions"
-          git push origin HEAD:main
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            if [ -n "$(git log --format=%H "$TESTED..origin/main" -- rust)" ]; then
+              echo "::notice::main has newer Rust changes; their release run publishes this one too"
+              exit 0
+            fi
+            git rebase origin/main
+            if git push origin HEAD:main; then
+              echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep $((attempt * 5))
+          done
+          exit 1
 
   release:
     name: Publish released crates to crates.io
     needs: version
-    if: vars.RUST_RELEASE_ENABLED == 'true'
+    if: vars.RUST_RELEASE_ENABLED == 'true' && needs.version.outputs.sha != ''
     environment: crates-io
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -170,7 +170,9 @@ describe("every workflow", () => {
       ({ file }) => file === "rust-release.yml",
     )!.workflow.jobs.release!;
     expect(environmentName(rustRelease)).toBe("crates-io");
-    expect(rustRelease.if).toBe("vars.RUST_RELEASE_ENABLED == 'true'");
+    expect(rustRelease.if).toBe(
+      "vars.RUST_RELEASE_ENABLED == 'true' && needs.version.outputs.sha != ''",
+    );
   });
 
   it("runs no workflow on pull_request_target", () => {
