@@ -10,7 +10,7 @@ module com.udibo.httperror {
   requires transitive java.net.http;
   requires tools.jackson.core;
   requires static transitive org.jspecify;
-  requires static transitive jakarta.servlet;
+  requires static jakarta.servlet;
 
   exports com.udibo.httperror;
   exports com.udibo.httperror.servlet;

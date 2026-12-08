@@ -1,10 +1,10 @@
 name: Java CI
 on:
   pull_request:
-    paths: ['java/**', 'conformance/**', '.github/workflows/java.yml']
+    paths: ['java/**', 'conformance/**', '.github/workflows/java.yml', '.github/workflows/java-release.yml']
   push:
     branches: [main]
-    paths: ['java/**', 'conformance/**', '.github/workflows/java.yml']
+    paths: ['java/**', 'conformance/**', '.github/workflows/java.yml', '.github/workflows/java-release.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,6 +38,10 @@ jobs:
       # shared vectors, the coverage floor, and Javadoc with doclint.
       # Dependency verification and locking apply to every resolution.
       - run: ./gradlew build spotlessCheck --no-configuration-cache
+      - name: Build a clean consumer against the locally staged artifact
+        run: |
+          ./gradlew publishAllPublicationsToStagingRepository --no-configuration-cache
+          ./gradlew -p consumer run
   supply-chain:
     runs-on: ubuntu-latest
     timeout-minutes: 15

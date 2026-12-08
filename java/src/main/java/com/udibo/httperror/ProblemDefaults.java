@@ -5,10 +5,7 @@ package com.udibo.httperror;
  * message is not exposed. The shared {@code conformance/vectors/problem-details.json} file pins
  * every value from 400 to 599.
  *
- * {@snippet :
- * String title = ProblemDefaults.title(404); // "Not Found"
- * String detail = ProblemDefaults.detail(404); // "The requested resource could not be found."
- * }
+ * {@snippet class=com.udibo.httperror.snippets.Examples region=defaults}
  */
 public final class ProblemDefaults {
   private ProblemDefaults() {}
