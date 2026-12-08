@@ -28,13 +28,7 @@ import org.jspecify.annotations.Nullable;
  * caught with {@link #from(Throwable)}, and read one from a response with {@link #parse(int,
  * byte[])} or {@link #fromResponse(HttpResponse)}.
  *
- * {@snippet :
- * throw HttpException.builder()
- *     .status(404)
- *     .message("No such user.")
- *     .build();
- * // serializes as {"status":404,"title":"Not Found","detail":"No such user."}
- * }
+ * {@snippet class=com.udibo.httperror.snippets.Examples region=throw}
  *
  * <p>The message is for logs. It becomes the public {@link #detail()} only when the error is
  * exposed, which by default it is for 4xx statuses and is not for 5xx statuses. An explicit detail
@@ -232,6 +226,8 @@ public class HttpException extends RuntimeException {
    * HttpResponse.BodyHandlers#ofByteArray()} so the body reaches the strict UTF-8 check undecoded.
    * The caller bounds the body's size and lifetime through its request.
    *
+   * {@snippet class=com.udibo.httperror.snippets.Examples region=parse}
+   *
    * @param response the response
    * @return the error the response describes, as {@link #parse(int, byte[])} reads it
    */
@@ -402,6 +398,8 @@ public class HttpException extends RuntimeException {
   /**
    * The data an {@link HttpException} is built from. Every option is optional. A builder is not
    * thread-safe; the error it builds is.
+   *
+   * {@snippet class=com.udibo.httperror.snippets.Examples region=builder}
    */
   public static final class Builder {
     private @Nullable Integer status;
