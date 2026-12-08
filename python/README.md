@@ -28,7 +28,7 @@ error = HttpError(
     type="/errors/validation",
     extensions={"field": "email"},
 )
-assert error.to_json() == {
+assert error.to_dict() == {
     "type": "/errors/validation",
     "status": 400,
     "title": "Bad Request",
@@ -48,6 +48,8 @@ assert str(error) == "Bad Request: Invalid input"
   I-JSON range (±(2⁵³−1)); carry a larger ID as a decimal string.
 - `headers` is a mapping or a list of `(name, value)` pairs; a list value sends
   the field once per item. `content-type` defaults to `application/problem+json`.
+  `content-length`, `transfer-encoding` and `connection` are refused: the server
+  frames the response.
 - `cause` sets `__cause__`; `raise HttpError(...) from error` works too.
 
 A server error's message stays private:
@@ -62,10 +64,12 @@ assert error.message == "connection to db-1 refused"
 ```
 
 Turn anything you caught into an `HttpError` at your handler's boundary with
-`HttpError.from_exception(error)`. An `HttpError` is returned as is; an
-exception with an integer `status` or `status_code` from 400 to 599 keeps its
-status; anything else becomes an unexposed 500 whose `__cause__` is the
-original.
+`HttpError.from_exception(error)`, which never raises. An `HttpError` is
+returned as is. An exception with an integer `status_code` or `status` from 400
+to 599 keeps its status, but its message stays private unless the exception has
+`expose = True`: an HTTP client's exception has a `status` too, and its message
+can name an internal URL. Anything else becomes an unexposed 500. The original
+is the result's `__cause__`.
 
 To answer, send `error.status`, `error.headers` and `error.to_bytes()` through
 your framework, or from a plain ASGI app:
@@ -85,7 +89,8 @@ never joined.
 ## Reading errors from responses
 
 `HttpError.from_response(status, body)` parses a response you received. The body
-must be strict UTF-8 (one leading byte-order mark is ignored) and I-JSON. A body
+must be strict UTF-8 (one leading byte-order mark is ignored) and JSON without
+`NaN` or `Infinity`; integers keep their exact value. A body
 that is not Problem Details gives an unexposed error with the response's status
 (500 when that is not an error status). A parsed `detail` is the error's message,
 so a 5xx problem's detail is replaced by the default. Response headers are never
@@ -99,7 +104,8 @@ assert (error.status, error.detail) == (404, "No such user.")
 ```
 
 `HttpError.from_problem(mapping, status=...)` does the same for a Problem Details
-object you already decoded.
+object you already decoded. Both always return a plain `HttpError` and never
+raise.
 
 ## Versions
 

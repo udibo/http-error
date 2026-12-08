@@ -33,4 +33,18 @@ PY
   echo "ok: $artifact"
 done
 # The sdist must hold what the wheel is built from and no stray files.
-tar -tzf dist/*.tar.gz | sort
+# (uv build writes pyproject.toml.orig when it strips [tool.uv.sources].)
+python3 -I - dist/*.tar.gz <<'PY'
+import sys
+import tarfile
+
+with tarfile.open(sys.argv[1]) as sdist:
+    files = sorted(m.name.split("/", 1)[1] for m in sdist.getmembers() if m.isfile())
+module = "src/udibo/http_error/"
+expected = sorted(
+    ["LICENSE", "PKG-INFO", "README.md", "pyproject.toml", "pyproject.toml.orig"]
+    + [module + name for name in ("__init__.py", "_error.py", "_json.py", "_status.py", "py.typed")]
+)
+assert files == expected, f"unexpected sdist contents: {files}"
+print("ok: sdist contents")
+PY

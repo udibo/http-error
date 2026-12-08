@@ -17,12 +17,26 @@ PROBLEM_JSON: Final = "application/problem+json"
 HeadersInput: TypeAlias = "Mapping[str, str | Sequence[str]] | Iterable[tuple[str, str]]"
 """Response headers as a mapping (a list value repeats the field) or as pairs."""
 
+ASGISend: TypeAlias = Callable[[Any], Awaitable[object]]
+"""The ``send`` callable of an ASGI application."""
+
 _STANDARD_MEMBERS: Final = frozenset({"type", "status", "title", "detail", "instance"})
+# Framing is the server's job: a caller's value would desync the response.
+_FRAMING_HEADERS: Final = frozenset({"content-length", "transfer-encoding", "connection"})
 _TOKEN = re.compile(r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+")
 _FIELD_VALUE = re.compile(r"[\t\x20-\x7e\x80-\xff]*")
 _BOM: Final = b"\xef\xbb\xbf"
-
-_ASGISend: TypeAlias = Callable[[dict[str, Any]], Awaitable[None]]
+_STATE: Final = (
+    "_status",
+    "_message",
+    "_title",
+    "_detail",
+    "_type",
+    "_instance",
+    "_expose",
+    "_extensions",
+    "_headers",
+)
 
 
 def _is_error_status(value: object) -> bool:
@@ -30,7 +44,7 @@ def _is_error_status(value: object) -> bool:
 
 
 def _text(value: object) -> str | None:
-    """A string member, with the empty string counting as not set."""
+    """Return a string member, with the empty string counting as not set."""
     return value if isinstance(value, str) and value != "" else None
 
 
@@ -38,6 +52,8 @@ def _header_pairs(headers: HeadersInput | None) -> list[tuple[str, str]]:
     # The annotation is checked here at runtime too: a header is a security
     # boundary, so a value of the wrong type or with a line break is refused.
     source: object = headers
+    if isinstance(source, (str, bytes)):
+        raise TypeError("headers must be a mapping or (name, value) pairs")
     items: Iterable[object] = (
         ()
         if source is None
@@ -50,6 +66,8 @@ def _header_pairs(headers: HeadersInput | None) -> list[tuple[str, str]]:
         name, values = cast("tuple[object, object]", item)
         if not isinstance(name, str) or not _TOKEN.fullmatch(name):
             raise ValueError(f"invalid header name {name!r}")
+        if name.lower() in _FRAMING_HEADERS:
+            raise ValueError(f"{name} is set by the server, not by an error")
         if not isinstance(values, (str, Sequence)):
             raise ValueError(f"invalid value for header {name!r}")
         many = cast("Sequence[object]", [values] if isinstance(values, str) else values)
@@ -62,6 +80,20 @@ def _header_pairs(headers: HeadersInput | None) -> list[tuple[str, str]]:
     return pairs
 
 
+def _attribute(source: object, name: str) -> object:
+    try:
+        return getattr(source, name, None)
+    except Exception:
+        return None
+
+
+def _describe(source: BaseException) -> str:
+    try:
+        return str(source)
+    except Exception:
+        return type(source).__name__
+
+
 class HttpError(Exception):
     """An error with an HTTP status that serializes as RFC 9457 Problem Details.
 
@@ -71,7 +103,7 @@ class HttpError(Exception):
     public ``detail`` only when the error is exposed.
 
     >>> error = HttpError(status=404, message="No such user.")
-    >>> error.to_json()
+    >>> error.to_dict()
     {'status': 404, 'title': 'Not Found', 'detail': 'No such user.'}
     >>> str(error)
     'Not Found: No such user.'
@@ -81,19 +113,21 @@ class HttpError(Exception):
     >>> error = HttpError(message="connection to db-1 refused")
     >>> error.detail
     'The server encountered an unexpected condition.'
+
+    Subclasses may add their own attributes; they pickle and copy with them.
     """
 
-    __slots__ = (
-        "_detail",
-        "_expose",
-        "_extensions",
-        "_headers",
-        "_instance",
-        "_message",
-        "_status",
-        "_title",
-        "_type",
-    )
+    __slots__ = _STATE
+
+    _status: int
+    _message: str
+    _title: str
+    _detail: str
+    _type: str | None
+    _instance: str | None
+    _expose: bool
+    _extensions: dict[str, JsonValue]
+    _headers: tuple[tuple[str, str], ...]
 
     def __init__(
         self,
@@ -127,7 +161,8 @@ class HttpError(Exception):
                 Members named after a standard member are not serialized.
             headers: Response headers. ``content-type`` defaults to
                 ``application/problem+json``. A list value sends the field
-                once for each item, in order.
+                once for each item, in order. ``content-length``,
+                ``transfer-encoding`` and ``connection`` are refused.
             expose: Whether the message is safe to show the client.
                 Defaults to true for 4xx and false for 5xx.
             cause: The exception that caused this one, set as ``__cause__``.
@@ -142,15 +177,14 @@ class HttpError(Exception):
         if not _is_error_status(status):
             raise ValueError(f"invalid error status {status!r}")
         copied = _json.copy_value(dict(extensions) if extensions is not None else {})
-        assert isinstance(copied, dict)
         self._init(
-            status=status,
+            status=int(status),
             message=message,
             title=title,
             detail=detail,
             type=type,
             instance=instance,
-            extensions=copied,
+            extensions=cast("dict[str, JsonValue]", copied),
             headers=_header_pairs(headers),
             expose=expose,
         )
@@ -185,7 +219,7 @@ class HttpError(Exception):
         self._instance = _text(instance)
         self._extensions = extensions
         self._headers = tuple(headers)
-        super().__init__(self._message)
+        Exception.__init__(self, self._message)
 
     @property
     def status(self) -> int:
@@ -225,9 +259,8 @@ class HttpError(Exception):
     @property
     def extensions(self) -> Mapping[str, JsonValue]:
         """Extra Problem Details members, read-only. Nested values are copies."""
-        copied = _json.copy_value(self._extensions)
-        assert isinstance(copied, dict)
-        return MappingProxyType(copied)
+        copied = _json.copy_value(self._extensions, strict=False)
+        return MappingProxyType(cast("dict[str, JsonValue]", copied))
 
     @property
     def headers(self) -> tuple[tuple[str, str], ...]:
@@ -242,16 +275,25 @@ class HttpError(Exception):
         return f"{self._title}: {self._message}" if self._message else self._title
 
     def __repr__(self) -> str:
-        return f"{type(self).__name__}(status={self._status!r}, title={self._title!r})"
+        return (
+            f"{type(self).__name__}(status={self._status!r}, title={self._title!r}, "
+            f"detail={self._detail!r})"
+        )
 
     def __reduce__(self) -> tuple[Any, ...]:
-        state = {name: getattr(self, name) for name in self.__slots__}
-        return (_restore, (type(self), state, self.__cause__))
+        state: dict[str, object] = {name: getattr(self, name) for name in _STATE}
+        for klass in type(self).__mro__:
+            for name in klass.__dict__.get("__slots__", ()):
+                if name not in state and hasattr(self, name):
+                    state[name] = getattr(self, name)
+        extra = dict(self.__dict__)
+        return (_restore, (type(self), state, extra, self.__cause__))
 
-    def to_json(self) -> dict[str, JsonValue]:
-        """The Problem Details object, the JSON response body.
+    def to_dict(self) -> dict[str, JsonValue]:
+        """Return the Problem Details object, the JSON response body.
 
-        Extensions named after a standard member are left out.
+        Extensions named after a standard member are left out. The result is
+        a new ``dict`` the caller may change.
         """
         problem: dict[str, JsonValue] = {}
         if self._type is not None:
@@ -263,14 +305,14 @@ class HttpError(Exception):
             problem["instance"] = self._instance
         for name, value in self._extensions.items():
             if name not in _STANDARD_MEMBERS:
-                problem[name] = _json.copy_value(value)
+                problem[name] = _json.copy_value(value, strict=False)
         return problem
 
     def to_bytes(self) -> bytes:
-        """The response body: :meth:`to_json` as compact UTF-8 JSON."""
-        return _json.dumps(self.to_json()).encode("utf-8")
+        """Return the response body: :meth:`to_dict` as compact UTF-8 JSON."""
+        return _json.dumps(self.to_dict()).encode("utf-8")
 
-    async def send_asgi(self, send: _ASGISend) -> None:
+    async def send_asgi(self, send: ASGISend) -> None:
         """Send this error as the response of an ASGI HTTP request.
 
         >>> async def app(scope, receive, send):
@@ -280,79 +322,82 @@ class HttpError(Exception):
         headers = [
             (name.encode("latin-1"), value.encode("latin-1")) for name, value in self._headers
         ]
-        if not any(name == "content-length" for name, _ in self._headers):
-            headers.append((b"content-length", str(len(body)).encode("ascii")))
+        headers.append((b"content-length", str(len(body)).encode("ascii")))
         await send({"type": "http.response.start", "status": self._status, "headers": headers})
         await send({"type": "http.response.body", "body": body})
 
-    @classmethod
-    def from_exception(cls, error: BaseException) -> HttpError:
-        """Convert any caught exception into an ``HttpError``.
+    @staticmethod
+    def from_exception(error: BaseException) -> HttpError:
+        """Convert any caught exception into an ``HttpError``. Never raises.
 
         - An ``HttpError`` is returned as is.
-        - An exception with an integer ``status`` or ``status_code``
-          attribute from 400 to 599 (a framework's HTTP exception) keeps that
-          status, ``str(error)`` as its message, and its ``title``, ``type``,
-          ``instance``, ``expose`` and ``extensions`` attributes when they
-          have the right types. Its headers and detail are not copied, so
-          nothing it carries reaches the client unless it is exposed.
+        - An exception with an integer ``status_code`` or ``status``
+          attribute from 400 to 599 (a framework's HTTP exception) keeps
+          that status, ``str(error)`` as its message, and its ``title``,
+          ``type``, ``instance`` and ``extensions`` attributes when they
+          have the right types. It is exposed only when its own ``expose``
+          attribute is ``True``: an HTTP client's exception also has a
+          ``status``, and its message names the upstream URL. Its headers
+          and detail are never copied.
         - Anything else becomes an unexposed 500.
 
         The original exception becomes the result's ``__cause__``.
         """
         if isinstance(error, HttpError):
             return error
-        status = getattr(error, "status", None)
+        message = _describe(error)
+        status = _attribute(error, "status_code")
         if not _is_error_status(status):
-            status = getattr(error, "status_code", None)
+            status = _attribute(error, "status")
         if not _is_error_status(status):
-            return cls(status=500, message=str(error), cause=error)
-        assert isinstance(status, int)
-        expose = getattr(error, "expose", None)
-        extensions = getattr(error, "extensions", None)
+            return HttpError(status=500, message=message, cause=error)
+        code = cast("int", status)
+        extensions = _attribute(error, "extensions")
         try:
-            return cls(
-                status=status,
-                message=str(error),
-                title=_text(getattr(error, "title", None)),
-                type=_text(getattr(error, "type", None)),
-                instance=_text(getattr(error, "instance", None)),
-                expose=expose if isinstance(expose, bool) else None,
-                extensions=extensions if isinstance(extensions, Mapping) else None,  # pyright: ignore[reportUnknownArgumentType]
+            return HttpError(
+                status=code,
+                message=message,
+                title=_text(_attribute(error, "title")),
+                type=_text(_attribute(error, "type")),
+                instance=_text(_attribute(error, "instance")),
+                expose=_attribute(error, "expose") is True,
+                extensions=(
+                    cast("Mapping[str, object]", extensions)
+                    if isinstance(extensions, Mapping)
+                    else None
+                ),
                 cause=error,
             )
         except (TypeError, ValueError):
-            return cls(status=status, message=str(error), cause=error)
+            return HttpError(status=code, message=message, expose=False, cause=error)
 
-    @classmethod
-    def from_problem(cls, problem: Mapping[str, object], *, status: int | None = None) -> HttpError:
-        """Build the error a Problem Details object describes.
+    @staticmethod
+    def from_problem(problem: Mapping[str, object], *, status: int | None = None) -> HttpError:
+        """Build the error a Problem Details object describes. Never raises.
 
         The object's ``status`` is used when it is an integer from 400 to 599
         (``404.0`` counts), else ``status``, else 500. Its ``detail`` becomes
         the error's message, which is public only when the error is exposed.
-        An object without a non-null ``status``, ``title`` or ``type`` gives
-        an unexposed error with the default title and detail.
+        An object without a non-null ``status``, ``title`` or ``type``, or
+        holding a value that is not JSON, gives an unexposed error with the
+        default title and detail. Integers keep their exact value.
         """
-        if not any(problem.get(member) is not None for member in ("status", "title", "type")):
-            return cls._unreadable(status, "invalid problem details")
         try:
-            members = _json.copy_value(problem)
+            members = cast("dict[str, JsonValue]", _json.copy_value(problem, strict=False))
         except (TypeError, ValueError) as invalid:
-            return cls._unreadable(status, "invalid problem details", invalid)
-        assert isinstance(members, dict)
+            return HttpError._unreadable(status, "invalid problem details", invalid)
+        if not any(members.get(name) is not None for name in ("status", "title", "type")):
+            return HttpError._unreadable(status, "invalid problem details")
         body_status = members.get("status")
         if isinstance(body_status, float) and body_status.is_integer():
             body_status = int(body_status)
-        if _is_error_status(body_status):
-            assert isinstance(body_status, int)
+        if isinstance(body_status, int) and _is_error_status(body_status):
             chosen = body_status
-        elif _is_error_status(status):
-            assert status is not None
-            chosen = status
+        elif status is not None and _is_error_status(status):
+            chosen = int(status)
         else:
             chosen = 500
-        error = cls.__new__(cls)
+        error = HttpError.__new__(HttpError)
         error._init(
             status=chosen,
             message=_text(members.get("detail")),
@@ -366,15 +411,16 @@ class HttpError(Exception):
         )
         return error
 
-    @classmethod
-    def from_response(cls, status: int, body: bytes) -> HttpError:
-        """Parse an HTTP response's status and body as Problem Details.
+    @staticmethod
+    def from_response(status: int, body: bytes) -> HttpError:
+        """Parse an HTTP response's status and body as Problem Details. Never raises.
 
         The body is decoded as strict UTF-8, ignoring one leading byte-order
-        mark, and read as I-JSON. A body that is not valid UTF-8, not I-JSON
-        or not Problem Details gives an unexposed error with the response's
-        status (500 when that is not an error status), and the reason as its
-        ``__cause__``. Response headers are never relayed.
+        mark. A body that is not valid UTF-8, not JSON (``NaN`` and
+        ``Infinity`` are not) or not Problem Details gives an unexposed error
+        with the response's status (500 when that is not an error status),
+        and the reason as its ``__cause__``. Response headers are never
+        relayed.
 
         The caller reads the body and so controls its size and timeout.
         """
@@ -382,29 +428,27 @@ class HttpError(Exception):
             text = body.removeprefix(_BOM).decode("utf-8")
             document = _json.loads(text)
         except ValueError as error:  # UnicodeDecodeError and JSON errors
-            return cls._unreadable(status, "could not parse problem details response", error)
+            return HttpError._unreadable(status, "could not parse problem details response", error)
         if not isinstance(document, dict):
-            return cls._unreadable(status, "invalid problem details response")
-        return cls.from_problem(document, status=status)
+            return HttpError._unreadable(status, "invalid problem details response")
+        return HttpError.from_problem(document, status=status)
 
-    @classmethod
-    def _unreadable(
-        cls, status: int | None, message: str, cause: BaseException | None = None
-    ) -> HttpError:
-        return cls(
-            status=status if _is_error_status(status) else 500,  # type: ignore[arg-type]
-            message=message,
-            expose=False,
-            cause=cause,
-        )
+    @staticmethod
+    def _unreadable(status: object, message: str, cause: BaseException | None = None) -> HttpError:
+        code = cast("int", status) if _is_error_status(status) else 500
+        return HttpError(status=code, message=message, expose=False, cause=cause)
 
 
 def _restore(
-    cls: type[HttpError], state: dict[str, object], cause: BaseException | None
+    cls: type[HttpError],
+    state: dict[str, object],
+    extra: dict[str, object],
+    cause: BaseException | None,
 ) -> HttpError:
     error = cls.__new__(cls)
     for name, value in state.items():
         object.__setattr__(error, name, value)
+    error.__dict__.update(extra)
     Exception.__init__(error, error.message)
     error.__cause__ = cause
     return error

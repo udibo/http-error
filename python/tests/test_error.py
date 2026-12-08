@@ -5,6 +5,7 @@ import json
 import math
 import pickle
 import re
+from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 
@@ -35,7 +36,7 @@ def test_ownership_of_extensions_and_headers() -> None:
     nested = view["nested"]
     assert isinstance(nested, dict)
     nested["list"] = []
-    error.to_json()["nested"] = None
+    error.to_dict()["nested"] = None
     assert error.extensions["nested"] == {"list": [1, 2]}
     assert error.headers == (
         ("content-type", "application/problem+json"),
@@ -103,7 +104,7 @@ def test_accepts_the_i_json_range_and_sequences() -> None:
         status=400,
         extensions={"max": MAX_SAFE_INTEGER, "min": -MAX_SAFE_INTEGER, "tuple": (1, 2.5)},
     )
-    assert error.to_json()["tuple"] == [1, 2.5]
+    assert error.to_dict()["tuple"] == [1, 2.5]
     assert json.loads(error.to_bytes())["max"] == MAX_SAFE_INTEGER
 
 
@@ -121,8 +122,8 @@ def test_writes_text_as_utf8_and_escapes_lone_surrogates() -> None:
         b'{"status": 404, "count": Infinity}',
         b'{"status": 404, "count": -Infinity}',
         b'{"status": 404, "count": 1e400}',
-        b'{"status": 404, "count": 9007199254740992}',
-        b'{"status": 404, "count": -9007199254740992}',
+        b"[" * 100000 + b"]" * 100000,
+        b'{"status": 404, "deep": ' + b"[" * 300 + b"]" * 300 + b"}",
         b'\xef\xbb\xbf\xef\xbb\xbf{"status": 404}',
         b'{"status": 404, "title": "\xed\xa0\x80"}',
         b"",
@@ -135,11 +136,13 @@ def test_parse_refuses_bodies_outside_strict_utf8_i_json(body: bytes) -> None:
     assert error.__cause__ is not None
 
 
-def test_parse_keeps_bounded_numbers() -> None:
+def test_parse_keeps_numbers_exact() -> None:
     error = HttpError.from_response(
-        400, b'{"status": 400, "max": 9007199254740991, "f": 0.5, "ok": true}'
+        400,
+        b'{"status": 400, "max": 9007199254740991, "big": 12345678901234567890, "f": 0.5}',
     )
-    assert error.extensions == {"max": MAX_SAFE_INTEGER, "f": 0.5, "ok": True}
+    assert error.extensions == {"max": MAX_SAFE_INTEGER, "big": 12345678901234567890, "f": 0.5}
+    assert b'"big":12345678901234567890' in error.to_bytes()
 
 
 def test_parse_ignores_boolean_status() -> None:
@@ -160,6 +163,11 @@ def test_from_problem() -> None:
     assert (not_a_problem.status, not_a_problem.expose) == (401, False)
     bad_member = HttpError.from_problem({"status": 400, "count": math.nan})
     assert (bad_member.status, bad_member.expose) == (500, False)
+    deep: list[object] = []
+    for _ in range(100000):
+        deep = [deep]
+    nested = HttpError.from_problem({"status": 400, "deep": deep}, status=418)
+    assert (nested.status, nested.expose) == (418, False)
     assert isinstance(bad_member.__cause__, NotIJsonError)
 
 
@@ -185,16 +193,13 @@ def test_from_exception() -> None:
     assert HttpError.from_exception(original) is original
 
     framework = HttpError.from_exception(FrameworkError(403, "no access"))
-    assert (framework.status, framework.detail, framework.message) == (
-        403,
-        "no access",
-        "no access",
-    )
+    assert (framework.status, framework.expose, framework.message) == (403, False, "no access")
+    assert framework.detail == default_detail(403)
     assert framework.headers == (("content-type", "application/problem+json"),)
     assert isinstance(framework.__cause__, FrameworkError)
 
     rich = HttpError.from_exception(RichError("conflict at row 7"))
-    assert rich.to_json() == {
+    assert rich.to_dict() == {
         "type": "/errors/conflict",
         "status": 409,
         "title": "Edit Conflict",
@@ -208,6 +213,18 @@ def test_from_exception() -> None:
     assert (converted.status, converted.expose) == (500, False)
     assert "hunter2" not in converted.to_bytes().decode()
     assert converted.__cause__ is plain
+
+    class Exposed(Exception):
+        status_code = 404
+        expose = True
+
+    assert HttpError.from_exception(Exposed("No such page.")).detail == "No such page."
+
+    class UpstreamClientError(Exception):
+        status = 404
+
+    upstream = HttpError.from_exception(UpstreamClientError("404 at http://10.0.0.5/internal"))
+    assert "10.0.0.5" not in upstream.to_bytes().decode()
 
     class OutOfRange(Exception):
         status = 200
@@ -226,12 +243,69 @@ def test_from_exception_ignores_unusable_attributes() -> None:
     assert (error.status, error.title, dict(error.extensions)) == (400, "Bad Request", {})
 
 
+def test_from_exception_never_raises() -> None:
+    class Hostile(Exception):
+        @property
+        def status(self) -> int:
+            raise RuntimeError("boom")
+
+        def __str__(self) -> str:
+            raise RuntimeError("boom")
+
+    error = HttpError.from_exception(Hostile())
+    assert (error.status, error.message) == (500, "Hostile")
+
+
+def test_refuses_framing_headers() -> None:
+    for name in ("Content-Length", "transfer-encoding", "Connection"):
+        with pytest.raises(ValueError, match="set by the server"):
+            HttpError(status=400, headers={name: "1"})
+    with pytest.raises(TypeError):
+        HttpError(status=400, headers="X-A: 1")  # type: ignore[arg-type]
+
+
+def test_normalizes_int_enum_status() -> None:
+    error = HttpError(status=HTTPStatus.NOT_FOUND)
+    assert type(error.status) is int
+    assert error.to_dict()["status"] == 404
+
+
+class CodedError(HttpError):
+    __slots__ = ("code",)
+
+    def __init__(self, code: str) -> None:
+        super().__init__(status=400, message=code)
+        self.code = code
+
+
+class TaggedError(HttpError):
+    def __init__(self, tag: str) -> None:
+        super().__init__(status=409)
+        self.tag = tag
+
+
+def test_subclasses_pickle_with_their_attributes() -> None:
+    coded = CodedError("invalid_grant")
+    coded.add_note("note")
+    restored = pickle.loads(pickle.dumps(coded))
+    assert type(restored) is CodedError
+    assert (restored.code, restored.status, restored.__notes__) == ("invalid_grant", 400, ["note"])
+    tagged = copy.deepcopy(TaggedError("t"))
+    assert (type(tagged), tagged.tag, tagged.status) == (TaggedError, "t", 409)
+
+
+def test_alternate_constructors_build_plain_errors() -> None:
+    assert type(CodedError.from_problem({"status": 400})) is HttpError
+
+
 def test_str_repr_and_message() -> None:
     assert str(HttpError(status=404)) == "Not Found"
     assert str(HttpError(status=404, message="gone")) == "Not Found: gone"
     detail_only = HttpError(status=503, detail="Try later.")
     assert detail_only.message == "Try later."
-    assert repr(detail_only) == "HttpError(status=503, title='Service Unavailable')"
+    assert repr(detail_only) == (
+        "HttpError(status=503, title='Service Unavailable', detail='Try later.')"
+    )
     assert detail_only.args == ("Try later.",)
 
 
@@ -257,7 +331,7 @@ def test_pickle_and_copy_round_trip() -> None:
     )
     for restored in (pickle.loads(pickle.dumps(error)), copy.copy(error), copy.deepcopy(error)):
         assert type(restored) is HttpError
-        assert restored.to_json() == error.to_json()
+        assert restored.to_dict() == error.to_dict()
         assert restored.headers == error.headers
         assert (restored.message, restored.expose, str(restored)) == (
             error.message,
@@ -288,10 +362,6 @@ async def test_send_asgi() -> None:
     }
     assert body == {"type": "http.response.body", "body": error.to_bytes()}
 
-    sent.clear()
-    await HttpError(status=400, headers={"Content-Length": "999"}).send_asgi(send)
-    assert [name for name, _ in sent[0]["headers"]].count(b"content-length") == 1
-
 
 def test_default_tables() -> None:
     assert default_title(404) == "Not Found"
@@ -318,7 +388,7 @@ def test_serialize_then_parse_round_trips(extensions: dict[str, Any], status: in
     parsed = HttpError.from_response(200, error.to_bytes())
     assert parsed.status == status
     assert parsed.title == "T"
-    assert parsed.to_json() == error.to_json()
+    assert parsed.to_dict() == error.to_dict()
 
 
 @given(st.binary(max_size=200), st.integers(0, 999))

@@ -83,7 +83,7 @@ def test_serialize(case: dict[str, Any]) -> None:
     assert error.status == expected["status"]
     assert error.expose is expected["expose"]
     assert _headers(error.headers) == expected["headers"]
-    assert error.to_json() == expected["body"]
+    assert error.to_dict() == expected["body"]
     assert json.loads(error.to_bytes()) == expected["body"]
 
 

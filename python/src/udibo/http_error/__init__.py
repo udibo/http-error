@@ -10,17 +10,19 @@ response in every language.
 
 >>> from udibo.http_error import HttpError
 >>> error = HttpError(status=404, message="No such user.", extensions={"code": "user_missing"})
->>> error.to_json()
+>>> error.to_dict()
 {'status': 404, 'title': 'Not Found', 'detail': 'No such user.', 'code': 'user_missing'}
 """
 
-from udibo.http_error._error import PROBLEM_JSON, HeadersInput, HttpError
-from udibo.http_error._json import MAX_SAFE_INTEGER, JsonValue, NotIJsonError
+from udibo.http_error._error import PROBLEM_JSON, ASGISend, HeadersInput, HttpError
+from udibo.http_error._json import MAX_DEPTH, MAX_SAFE_INTEGER, JsonValue, NotIJsonError
 from udibo.http_error._status import default_detail, default_title
 
 __all__ = [
+    "MAX_DEPTH",
     "MAX_SAFE_INTEGER",
     "PROBLEM_JSON",
+    "ASGISend",
     "HeadersInput",
     "HttpError",
     "JsonValue",
