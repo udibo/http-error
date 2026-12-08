@@ -1,0 +1,57 @@
+name: Java CI
+on:
+  pull_request:
+    paths: ['java/**', 'conformance/**', '.github/workflows/java.yml']
+  push:
+    branches: [main]
+    paths: ['java/**', 'conformance/**', '.github/workflows/java.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: java
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  test:
+    name: Test on JDK ${{ matrix.java }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # The minimum (21), the current LTS (25) and the latest GA. Add the
+        # newest GA here when it ships (26 in March 2027).
+        java: ['21', '25']
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      # build = compile with Error Prone, NullAway and -Werror, tests with the
+      # shared vectors, the coverage floor, and Javadoc with doclint.
+      # Dependency verification and locking apply to every resolution.
+      - run: ./gradlew build spotlessCheck --no-configuration-cache
+  supply-chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Refuse locked versions younger than three days
+        run: java scripts/ReleaseAge.java
+      - name: Scan the lockfiles for known vulnerabilities
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        with:
+          scan-args: |-
+            --lockfile=gradle.lockfile:java/gradle.lockfile
+            --lockfile=gradle.lockfile:java/buildscript-gradle.lockfile

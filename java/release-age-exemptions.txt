@@ -1,0 +1,2 @@
+# One `group:artifact:version reason` per line. Each exemption needs the
+# founder's approval. Empty means every locked version is at least three days old.
