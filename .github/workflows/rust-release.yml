@@ -3,7 +3,9 @@ name: Rust release
 # release-plz bumps every crate whose commits since its last release include
 # a releasing type (rust/release-plz.toml), writes its CHANGELOG.md, commits
 # that to main, and publishes the bumped crates to crates.io. No release pull
-# request.
+# request. crates.io trusted publishing refuses the workflow_run trigger, so
+# the run after CI only bumps and commits, then starts this workflow again by
+# workflow_dispatch, and that run publishes.
 on:
   workflow_run:
     workflows: ["Rust CI"]
@@ -32,6 +34,7 @@ jobs:
     # semantic-release does for TypeScript.
     permissions:
       contents: write
+      actions: write
     outputs:
       sha: ${{ steps.commit.outputs.sha }}
     steps:
@@ -86,16 +89,22 @@ jobs:
             git rebase origin/main
             if git push origin HEAD:main; then
               echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+              echo "pushed=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             sleep $((attempt * 5))
           done
           exit 1
+      - name: Start the publishing run
+        if: github.event_name == 'workflow_run' && steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/rust-release.yml/dispatches" -f ref=main
 
   release:
     name: Publish released crates to crates.io
     needs: version
-    if: vars.RUST_RELEASE_ENABLED == 'true' && needs.version.outputs.sha != ''
+    if: vars.RUST_RELEASE_ENABLED == 'true' && github.event_name == 'workflow_dispatch' && needs.version.outputs.sha != ''
     environment: crates-io
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -171,7 +171,7 @@ describe("every workflow", () => {
     )!.workflow.jobs.release!;
     expect(environmentName(rustRelease)).toBe("crates-io");
     expect(rustRelease.if).toBe(
-      "vars.RUST_RELEASE_ENABLED == 'true' && needs.version.outputs.sha != ''",
+      "vars.RUST_RELEASE_ENABLED == 'true' && github.event_name == 'workflow_dispatch' && needs.version.outputs.sha != ''",
     );
   });
 
