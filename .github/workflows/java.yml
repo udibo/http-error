@@ -1,10 +1,10 @@
 name: Java CI
 on:
   pull_request:
-    paths: ['java/**', 'conformance/**', '.github/workflows/java.yml', '.github/workflows/java-release.yml']
+    paths: ['java/**', 'conformance/**', '.github/workflows/java.yml']
   push:
     branches: [main]
-    paths: ['java/**', 'conformance/**', '.github/workflows/java.yml', '.github/workflows/java-release.yml']
+    paths: ['java/**', 'conformance/**', '.github/workflows/java.yml']
   workflow_dispatch:
 permissions:
   contents: read

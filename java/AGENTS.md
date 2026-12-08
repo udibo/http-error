@@ -40,7 +40,4 @@ CI (`.github/workflows/java.yml`) runs these on JDK 21 and 25:
   tag a `java/v*` release without an explicit request from the founder.
 - Javadoc examples are regions of `src/snippets/java/.../Examples.java`,
   shown with `{@snippet class=... region=...}`; the build compiles them.
-- Releases go through `.github/workflows/java-release.yml`, off until the
-  repository variable `JAVA_RELEASE_ENABLED` is `true`; it uploads to the
-  Central Publisher Portal as USER_MANAGED, so a person still presses Publish.
-  Record breaking changes in `CHANGELOG.md`.
+- Record breaking changes between 0.x releases in `CHANGELOG.md`.
