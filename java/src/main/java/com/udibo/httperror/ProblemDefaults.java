@@ -1,7 +1,7 @@
 package com.udibo.httperror;
 
 /**
- * The title and detail an {@code HttpException} gets for its status when neither is set and its
+ * The title and detail an {@link HttpException} gets for its status when neither is set and its
  * message is not exposed. The shared {@code conformance/vectors/problem-details.json} file pins
  * every value from 400 to 599.
  *
