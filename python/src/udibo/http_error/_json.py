@@ -53,7 +53,7 @@ def loads(text: str) -> JsonValue:
         value: JsonValue = json.loads(
             text, parse_constant=_refuse_constant, parse_float=_finite_float
         )
-    except RecursionError:
+    except RecursionError:  # pragma: no cover - depends on the interpreter's stack limit
         raise NotIJsonError("JSON nested too deeply") from None
     copy_value(value, strict=False)  # enforces MAX_DEPTH
     return value
