@@ -1,8 +1,14 @@
 name: Rust release
+# Releases like the TypeScript package: once Rust CI passes on a push to main,
+# release-plz bumps every crate whose commits since its last release include
+# a releasing type (rust/release-plz.toml), writes its CHANGELOG.md, commits
+# that to main, and publishes the bumped crates to crates.io. No release pull
+# request.
 on:
-  push:
+  workflow_run:
+    workflows: ["Rust CI"]
+    types: [completed]
     branches: [main]
-    paths: ["rust/**"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,8 +19,67 @@ jobs:
   # Publishing stays off until the repository variable RUST_RELEASE_ENABLED is
   # "true". Trusted publishing needs each crate published once by hand first,
   # then this workflow and the crates-io environment registered on crates.io.
+  version:
+    name: Bump released crates and commit their changelogs
+    if: >-
+      vars.RUST_RELEASE_ENABLED == 'true'
+      && (github.event_name == 'workflow_dispatch'
+        || (github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Pushes the release commit to main with the job token, the way
+    # semantic-release does for TypeScript.
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Install cargo-semver-checks
+        uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
+        with:
+          tool: cargo-semver-checks@0.51
+      - name: Install cargo-binstall
+        uses: cargo-bins/cargo-binstall@851112458b5f28a29e5bc14a690c3f283d9dcc6f # v1.26.2
+        env:
+          BINSTALL_VERSION: 1.26.2
+      - name: Install release-plz
+        run: cargo-binstall release-plz@0.4.3 --force --strategies=crate-meta-data,compile --no-confirm
+      - name: Bump versions and write changelogs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: release-plz update --manifest-path rust/Cargo.toml --config rust/release-plz.toml
+      # [skip ci] keeps the release commit from starting another run. If main
+      # moved since this run started, the push fails and the next push to main
+      # releases instead, as with TypeScript.
+      - name: Commit the release
+        id: commit
+        run: |
+          if [ -z "$(git status --porcelain rust)" ]; then
+            echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          versions=$(cargo metadata --no-deps --format-version 1 --manifest-path rust/Cargo.toml \
+            | jq -r '.packages[] | select(.publish != []) | "\(.name) \(.version)"')
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add rust
+          git commit -m "chore(release): Rust crate [skip ci]" -m "$versions"
+          git push origin HEAD:main
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
   release:
     name: Publish released crates to crates.io
+    needs: version
     if: vars.RUST_RELEASE_ENABLED == 'true'
     environment: crates-io
     runs-on: ubuntu-latest
@@ -26,6 +91,7 @@ jobs:
       - name: Clone repository
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
+          ref: ${{ needs.version.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Install Rust
@@ -45,34 +111,3 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-
-  release-pr:
-    name: Open or update the Rust release pull request
-    if: vars.RUST_RELEASE_ENABLED == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: write
-      pull-requests: write
-    concurrency:
-      group: rust-release-pr
-      cancel-in-progress: false
-    steps:
-      - name: Clone repository
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Install Rust
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-      - name: Open the release pull request with release-plz
-        uses: release-plz/action@1fb72a9583c3601c197b3bd6fc6ce50d58e28ef3 # v0.5.148
-        with:
-          command: release-pr
-          manifest_path: rust/Cargo.toml
-          config: rust/release-plz.toml
-          version: 0.4.3
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

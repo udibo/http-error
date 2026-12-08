@@ -41,8 +41,12 @@ build; set it locally to match.
   exact-version exemption for an urgent advisory fix goes in
   `release-age-exemptions.json` with the founder's approval and a reason.
 - `Cargo.lock` is committed, so CI and contributors build the same graph.
-- Releases go through release-plz (`release-plz.toml`,
-  `.github/workflows/rust-release.yml`) and stay off until the repository
-  variable `RUST_RELEASE_ENABLED` is `true`. Never publish by hand or set that
+- Releases are automatic, like TypeScript's: after Rust CI passes on main,
+  `.github/workflows/rust-release.yml` bumps the crate when a `feat`, `fix`,
+  `perf`, `revert`, `chore(deps)` or breaking commit landed since its last
+  release (`release-plz.toml`), commits the version and `CHANGELOG.md`, and
+  publishes. `test:`, `ci:`, `docs:` and other `chore:` commits release
+  nothing. Releases stay off unless the repository variable
+  `RUST_RELEASE_ENABLED` is `true`. Never publish by hand or change that
   variable without an explicit request. Rust commits never cut a TypeScript
   release: semantic-release counts only `typescript/` and `conformance/`.
