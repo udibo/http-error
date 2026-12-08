@@ -45,7 +45,11 @@ build; set it locally to match.
   `.github/workflows/rust-release.yml` bumps the crate when a `feat`, `fix`,
   `perf`, `revert`, `chore(deps)` or breaking commit landed since its last
   release (`release-plz.toml`), commits the version and `CHANGELOG.md`, and
-  publishes. `test:`, `ci:`, `docs:` and other `chore:` commits release
+  publishes from a second run it starts by `workflow_dispatch`, because
+  crates.io trusted publishing refuses the `workflow_run` trigger. If a
+  publish fails, running the workflow on main (on request) publishes what is
+  unpublished.
+  `test:`, `ci:`, `docs:` and other `chore:` commits release
   nothing. Releases stay off unless the repository variable
   `RUST_RELEASE_ENABLED` is `true`. Never publish by hand or change that
   variable without an explicit request. Rust commits never cut a TypeScript
