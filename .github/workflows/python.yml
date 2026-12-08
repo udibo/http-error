@@ -1,0 +1,71 @@
+name: Python CI
+on:
+  pull_request:
+    paths: ['python/**', 'conformance/**', '.github/workflows/python.yml', '.github/workflows/python-release.yml']
+  push:
+    branches: [main]
+    paths: ['python/**', 'conformance/**', '.github/workflows/python.yml', '.github/workflows/python-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+defaults:
+  run:
+    working-directory: python
+    shell: bash
+env:
+  UV_LOCKED: '1'
+  UV_PYTHON_DOWNLOADS: automatic
+jobs:
+  check:
+    name: Lint, types, audit and package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: '0.13.12'
+          python-version: '3.11'
+          enable-cache: false
+      - name: The lock matches pyproject.toml and the 3-day release age
+        run: uv lock --check
+      - run: uv sync
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src tests
+      - run: uv run pyright
+      - name: Audit the locked dependencies
+        run: |
+          uv export --format requirements.txt --no-emit-project --all-groups --quiet > "$RUNNER_TEMP/requirements.txt"
+          uv run pip-audit --strict --disable-pip -r "$RUNNER_TEMP/requirements.txt"
+      - name: Build and install the wheel and sdist in a clean consumer
+        run: bash scripts/check-consumer.sh
+
+  test:
+    name: Test on Python ${{ matrix.python }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ['3.11', '3.12', '3.13', '3.14', '3.15']
+        include:
+          - { os: macos-latest, python: '3.15' }
+          - { os: windows-latest, python: '3.15' }
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: '0.13.12'
+          python-version: ${{ matrix.python }}
+          enable-cache: false
+      - name: Tests, doc tests and every conformance vector, with a 100% coverage floor
+        run: uv run --python ${{ matrix.python }} pytest --cov
