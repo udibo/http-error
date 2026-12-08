@@ -1,0 +1,92 @@
+[project]
+name = "udibo-http-error"
+version = "0.1.0"
+description = "HTTP errors that serialize as RFC 9457 Problem Details."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Udibo" }]
+requires-python = ">=3.11"
+dependencies = []
+keywords = ["http", "error", "problem-details", "rfc9457", "asgi"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Framework :: AsyncIO",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Topic :: Internet :: WWW/HTTP",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/udibo/http-error"
+Source = "https://github.com/udibo/http-error/tree/main/python"
+Issues = "https://github.com/udibo/http-error/issues"
+
+[build-system]
+requires = ["uv_build>=0.13.12,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "udibo.http_error"
+
+[tool.uv]
+exclude-newer = "3 days"
+
+[dependency-groups]
+dev = [
+  "mypy>=1.18",
+  "pip-audit>=2.9",
+  "pyright>=1.1.400",
+  "pytest>=8.4",
+  "pytest-asyncio>=1.2",
+  "pytest-cov>=7.0",
+  "hypothesis>=6.140",
+  "ruff>=0.14",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "A", "C4", "SIM", "RUF", "S", "PT", "PL", "TRY", "D"]
+ignore = ["D105", "D107", "D203", "D213", "D401", "PLR0913", "TRY003", "TRY004", "S101", "PLR2004", "RUF036"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D", "S", "PLR", "N818", "TRY301", "PT017"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+mypy_path = "src"
+explicit_package_bases = true
+namespace_packages = true
+
+[tool.pyright]
+include = ["src", "tests"]
+pythonVersion = "3.11"
+typeCheckingMode = "strict"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = ["--strict-markers", "--doctest-modules", "--import-mode=importlib"]
+testpaths = ["tests", "src"]
+xfail_strict = true
+
+[tool.coverage.run]
+branch = true
+source = ["udibo.http_error"]
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+exclude_also = ["if TYPE_CHECKING:"]
