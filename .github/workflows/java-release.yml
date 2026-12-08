@@ -1,0 +1,58 @@
+name: Java release
+# Off until the founder sets the repository variable JAVA_RELEASE_ENABLED to
+# "true" and adds the secrets below. Never enable it without an explicit
+# request. Needs, first: a Sonatype Central Portal account, the com.udibo
+# namespace verified (DNS TXT on udibo.com), a GPG key whose public half is on
+# a keyserver, and these repository secrets:
+#   JAVA_SIGNING_KEY, JAVA_SIGNING_PASSWORD  (ASCII-armored private key)
+#   CENTRAL_PORTAL_TOKEN                      (base64 of "username:password"
+#                                              from a Portal user token)
+# The upload is USER_MANAGED: the Portal validates the bundle and waits for a
+# person to press Publish, so this workflow alone never makes a release public.
+on:
+  push:
+    tags: ['java/v*']
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: java
+jobs:
+  release:
+    if: vars.JAVA_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: maven-central
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-disabled: true
+      - name: Read the version from the tag
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#java/v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad tag $GITHUB_REF_NAME"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build, test and stage the signed artifacts
+        env:
+          JAVA_SIGNING_KEY: ${{ secrets.JAVA_SIGNING_KEY }}
+          JAVA_SIGNING_PASSWORD: ${{ secrets.JAVA_SIGNING_PASSWORD }}
+        run: ./gradlew build spotlessCheck publishAllPublicationsToStagingRepository -PreleaseVersion=${{ steps.version.outputs.version }} --no-configuration-cache
+      - name: Check a clean consumer against the staged artifacts
+        run: ./gradlew -p consumer run -PhttpErrorVersion=${{ steps.version.outputs.version }}
+      - name: Upload the bundle to the Central Publisher Portal
+        env:
+          CENTRAL_PORTAL_TOKEN: ${{ secrets.CENTRAL_PORTAL_TOKEN }}
+        run: |
+          cd build/staging-deploy
+          find . -name 'maven-metadata*' -delete
+          zip -qr ../central-bundle.zip .
+          curl --fail-with-body -sS -X POST \
+            -H "Authorization: Bearer $CENTRAL_PORTAL_TOKEN" \
+            -F "bundle=@../central-bundle.zip" \
+            "https://central.sonatype.com/api/v1/publisher/upload?publishingType=USER_MANAGED&name=udibo-http-error-${{ steps.version.outputs.version }}"
