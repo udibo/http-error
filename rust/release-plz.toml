@@ -1,5 +1,6 @@
 # Releases run only when the repository variable RUST_RELEASE_ENABLED is
-# "true" (.github/workflows/rust-release.yml). release-plz reads the
+# "true" (.github/workflows/rust-release.yml), on every push to main that
+# passes Rust CI. release-plz reads the
 # conventional commits that touch each crate, runs cargo-semver-checks against
 # the version on crates.io to pick the bump, and tags `<crate>-v<version>`, so
 # Rust tags never collide with the TypeScript package's bare version tags.
@@ -9,6 +10,10 @@ semver_check = true
 git_release_enable = true
 git_tag_name = "{{ package }}-v{{ version }}"
 git_release_name = "{{ package }} v{{ version }}"
+# The same rules as the TypeScript release: only these commit types release,
+# and before 1.0 a feature or a breaking change bumps the minor version.
+release_commits = '^(feat|fix|perf|revert)(\(.*\))?!?:|^(build|chore)\(deps\)!?:|^[a-z]+(\(.*\))?!:'
+features_always_increment_minor = true
 
 [changelog]
 protect_breaking_commits = true
