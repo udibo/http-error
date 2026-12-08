@@ -147,6 +147,7 @@ describe("every workflow", () => {
   it("runs no job but the release jobs in an environment", () => {
     expect(jobsMatching((job) => environmentName(job) !== undefined)).toEqual([
       "ci.yml: release",
+      "java-release.yml: release",
       "python-release.yml: publish",
       "rust-release.yml: release",
     ]);
@@ -173,6 +174,15 @@ describe("every workflow", () => {
     expect(rustRelease.if).toBe(
       "vars.RUST_RELEASE_ENABLED == 'true' && github.event_name == 'workflow_dispatch' && needs.version.outputs.sha != ''",
     );
+  });
+
+  it("uploads to Maven Central only from the maven-central environment, once JAVA_RELEASE_ENABLED is set", () => {
+    const javaRelease = workflows.find(
+      ({ file }) => file === "java-release.yml",
+    )!.workflow.jobs.release!;
+    expect(environmentName(javaRelease)).toBe("maven-central");
+    expect(javaRelease.if).toBe("vars.JAVA_RELEASE_ENABLED == 'true'");
+    expect(grantsIdToken(javaRelease.permissions)).toBe(false);
   });
 
   it("runs no workflow on pull_request_target", () => {
