@@ -18,6 +18,8 @@ language. No language owns the root:
   so the languages keep producing the same Problem Details.
 - Every package with dependencies refuses a release younger than three days.
   Do not lower that rule to take a fresh release.
+- Ask the owner through your tool's question prompt, with options and the
+  recommended one first, never only in prose, where a question is easy to miss.
 - Follow Conventional Commits. Do not publish by hand, push a release tag,
   enable a release workflow or change repository visibility without an explicit
   request from the owner.
