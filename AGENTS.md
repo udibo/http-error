@@ -1,0 +1,23 @@
+# Agent instructions
+
+This repository holds `@udibo/http-error` and its ports, one package per
+language. No language owns the root:
+
+| Directory | Holds |
+| --- | --- |
+| `typescript/` | The published `@udibo/http-error` package (npm and JSR). Its gates are `pnpm check`, `pnpm test`, `pnpm build` and `pnpm smoke`, run from `typescript/`. |
+| `rust/` | The Rust port (Cargo workspace). Read `rust/AGENTS.md` before working there. |
+| `go/` | The Go port (module `github.com/udibo/http-error/go`). `go/PORTING.md` holds its decisions and commands. |
+| `java/` | The Java port (Gradle). Read `java/AGENTS.md` before working there. |
+| `python/` | The Python port (`udibo-http-error`). Read `python/AGENTS.md` before working there. |
+| `conformance/` | The Problem Details vectors every package passes. |
+
+- Run each language's commands from its own directory. Never run `pnpm` at the
+  repository root.
+- A behavior change goes into `conformance/` first, then into every package,
+  so the languages keep producing the same Problem Details.
+- Every package with dependencies refuses a release younger than three days.
+  Do not lower that rule to take a fresh release.
+- Follow Conventional Commits. Do not publish by hand, push a release tag,
+  enable a release workflow or change repository visibility without an explicit
+  request from the owner.
