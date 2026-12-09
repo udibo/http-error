@@ -16,8 +16,8 @@ language. No language owns the root:
   repository root.
 - A behavior change goes into `conformance/` first, then into every package,
   so the languages keep producing the same Problem Details.
-- Every package with dependencies refuses a release younger than three days. Do not
-  lower that rule to take a fresh release.
+- Every package with dependencies refuses a release younger than three days.
+  Do not lower that rule to take a fresh release.
 - Follow Conventional Commits. Do not publish by hand, push a release tag,
   enable a release workflow or change repository visibility without an explicit
   request from the owner.
