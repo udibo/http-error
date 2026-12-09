@@ -19,6 +19,7 @@ fails when any of them does. Run the ones your change reaches before pushing:
 - `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps`
 - `cargo deny check`
 - `node scripts/release-age.ts` and `node --test scripts/*.test.ts`
+- `cargo llvm-cov --workspace --all-features --all-targets --fail-under-lines 99.5`: line coverage stays at the floor in `rust.yml`; raise it when tests raise coverage, never lower it to merge
 
 CI sets `CARGO_BUILD_WARNINGS=deny`, so a compiler or Cargo warning fails the
 build; set it locally to match.
