@@ -20,6 +20,7 @@ const config: ViteUserConfig = defineConfig({
       reporter: ["text", "lcov"],
       include: ["src/**/*.ts", "examples/**/*.ts"],
       exclude: ["**/*.test.ts"],
+      thresholds: { 100: true },
     },
   },
 });

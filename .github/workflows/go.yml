@@ -26,7 +26,22 @@ jobs:
           cache: false
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
-      - run: go test -mod=readonly -race ./...
+      - run: go test -mod=readonly -race -coverprofile="$RUNNER_TEMP/go-coverage.out" ./...
+      - name: Check the coverage floor
+        env:
+          FLOOR: "86.6"
+        run: |
+          total="$(go tool cover -func="$RUNNER_TEMP/go-coverage.out" | awk '/^total:/ { sub("%", "", $3); print $3 }')"
+          echo "### Go coverage: ${total}% of statements (floor ${FLOOR}%)" >> "$GITHUB_STEP_SUMMARY"
+          awk -v total="$total" -v floor="$FLOOR" 'BEGIN { if (total + 0 < floor + 0) { printf "coverage %s%% is under the %s%% floor\n", total, floor; exit 1 } }'
+      - name: Upload coverage
+        if: matrix.go == 'stable'
+        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6.0.2
+        with:
+          files: ${{ runner.temp }}/go-coverage.out
+          flags: go
+          fail_ci_if_error: false
+          token: ${{ secrets.CODECOV_TOKEN }}
       - run: go mod verify
       - if: matrix.go == 'stable'
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
