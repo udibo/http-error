@@ -95,8 +95,32 @@ jobs:
             sleep $((attempt * 5))
           done
           exit 1
+      # A bump whose publishing run failed or was cancelled stays on main with
+      # no crates.io release, and release-plz will not bump it again, so every
+      # later run starts publishing until crates.io has it.
+      - name: Find bumped versions missing from crates.io
+        id: unpublished
+        if: steps.commit.outputs.sha != ''
+        run: |
+          missing=""
+          for crate in $(cargo metadata --no-deps --format-version 1 --manifest-path rust/Cargo.toml \
+            | jq -r '.packages[] | select(.publish != []) | "\(.name)@\(.version)"'); do
+            status=$(curl -sS -o /dev/null -w '%{http_code}' -A "$GITHUB_REPOSITORY release workflow" \
+              "https://crates.io/api/v1/crates/${crate%@*}/${crate#*@}")
+            case "$status" in
+              200) ;;
+              404) missing="$missing $crate" ;;
+              *) echo "::error::crates.io answered $status for $crate"; exit 1 ;;
+            esac
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice::not yet on crates.io:$missing"
+          fi
+          echo "missing=${missing# }" >> "$GITHUB_OUTPUT"
       - name: Start the publishing run
-        if: github.event_name == 'workflow_run' && steps.commit.outputs.pushed == 'true'
+        if: >-
+          github.event_name == 'workflow_run'
+          && (steps.commit.outputs.pushed == 'true' || steps.unpublished.outputs.missing != '')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/rust-release.yml/dispatches" -f ref=main
