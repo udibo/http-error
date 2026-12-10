@@ -20,6 +20,11 @@ language. No language owns the root:
   Do not lower that rule to take a fresh release.
 - Ask the owner through your tool's question prompt, with options and the
   recommended one first, never only in prose, where a question is easy to miss.
+- When a PR needs the owner's sign-off, do not ask for a review of the whole
+  PR. Ask about each judgment call in it (a rule or behavior that could have
+  changed, something dropped or moved, a choice between reasonable options) in
+  its own question prompt, with enough before-and-after context to decide
+  without opening the PR, then ask separately whether to merge.
 - Follow Conventional Commits. Do not publish by hand, push a release tag,
   enable a release workflow or change repository visibility without an explicit
   request from the owner.
