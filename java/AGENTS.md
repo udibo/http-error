@@ -15,6 +15,7 @@ CI (`.github/workflows/java.yml`) runs these on JDK 21 and 25:
   floor (90% lines, 85% branches) and builds Javadoc with doclint as errors.
 - `java scripts/ReleaseAge.java`: refuses a locked version younger than three
   days.
+- `scripts/ReleaseTest.java`: checks the release planner.
 - OSV-Scanner over the lockfiles.
 
 `./gradlew spotlessApply` formats the code (google-java-format).
@@ -34,10 +35,18 @@ CI (`.github/workflows/java.yml`) runs these on JDK 21 and 25:
   annotation-only API dependency; the Servlet API is optional
   (`requires static`) and only `com.udibo.httperror.servlet` uses it.
 - Every package is `@NullMarked`; every public item has Javadoc.
-- Commits use `chore`, `test` or `docs` types: a Java change must never cut a
-  TypeScript release.
-- Nothing is published. Never publish to Maven Central, reserve a namespace or
-  tag a `java/v*` release without an explicit request from the founder.
+- Commits use Conventional Commits. A Java-only change touches no file the
+  TypeScript package publishes, so `feat` and `fix` release only Java; use
+  `chore`, `test`, `ci` or `docs` for anything that would otherwise release
+  TypeScript.
+- Releases are automatic: `scripts/Release.java` picks the version from the
+  Conventional Commits on `main` that change a published file (`feat` minor;
+  `fix`, `perf`, `revert` and `chore(deps)` patch; breaking minor before 1.0),
+  and `.github/workflows/java-release.yml` commits, tags and publishes it to
+  Maven Central. A version bumped by hand in `gradle.properties`, with its
+  `CHANGELOG.md` section, is released as written. Never publish by hand or
+  push a `java/v*` tag without an explicit request from the founder; the
+  workflow stays off behind `JAVA_RELEASE_ENABLED`.
 - Javadoc examples are regions of `src/snippets/java/.../Examples.java`,
   shown with `{@snippet class=... region=...}`; the build compiles them.
 - Record breaking changes between 0.x releases in `CHANGELOG.md`.

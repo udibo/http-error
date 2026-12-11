@@ -15,7 +15,6 @@ plugins {
 }
 
 group = "com.udibo"
-version = "0.1.0-SNAPSHOT"
 description = "HTTP errors as RFC 9457 Problem Details"
 
 repositories { mavenCentral() }
@@ -173,5 +172,3 @@ signing {
     }
 }
 
-// The version comes from a `java/vX.Y.Z` tag in the release workflow.
-providers.gradleProperty("releaseVersion").orNull?.let { version = it }

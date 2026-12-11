@@ -5,9 +5,13 @@ repositories {
     mavenCentral()
 }
 
+// The version java/gradle.properties names, which the staged artifact carries.
+val httpErrorVersion: String =
+    providers.gradleProperty("httpErrorVersion").orNull
+        ?: Regex("(?m)^version=(\\S+)").find(file("../gradle.properties").readText())!!.groupValues[1]
 
 dependencies {
-    implementation("com.udibo:udibo-http-error:" + providers.gradleProperty("httpErrorVersion").getOrElse("0.1.0-SNAPSHOT"))
+    implementation("com.udibo:udibo-http-error:$httpErrorVersion")
 }
 
 tasks.withType<JavaCompile>().configureEach { options.release = 21 }

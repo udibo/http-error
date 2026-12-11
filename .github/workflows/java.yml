@@ -53,6 +53,10 @@ jobs:
           java-version: '25'
       - name: Refuse locked versions younger than three days
         run: java scripts/ReleaseAge.java
+      - name: Test the release planner
+        run: |
+          javac -Xlint:all -Werror -d build/scripts scripts/Release.java scripts/ReleaseTest.java
+          java -cp build/scripts ReleaseTest
       - name: Scan the lockfiles for known vulnerabilities
         uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
         with:

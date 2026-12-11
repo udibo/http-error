@@ -1,30 +1,168 @@
-name: Java release
-# Off until the founder sets the repository variable JAVA_RELEASE_ENABLED to
-# "true" and adds the secrets below. Never enable it without an explicit
-# request. Needs, first: a Sonatype Central Portal account, the com.udibo
-# namespace verified (DNS TXT on udibo.com), a GPG key whose public half is on
-# a keyserver, and these repository secrets:
-#   JAVA_SIGNING_KEY, JAVA_SIGNING_PASSWORD  (ASCII-armored private key)
+# Releases udibo-http-error for Java like the other languages: once Java CI
+# passes on a push to main, java/scripts/Release.java picks the next version
+# from the Conventional Commits that changed a published file since the last
+# java/vX.Y.Z tag, bumps java/gradle.properties and the README's install
+# snippets, adds a changelog section, commits that to main, tags it and
+# creates the GitHub release. A version already bumped by hand (its changelog
+# section written in a pull request) is tagged as it is; so is the first
+# release. A tag made with GITHUB_TOKEN starts no workflow, so the planning run
+# starts this workflow again by workflow_dispatch on the tag, and that run
+# builds, signs and uploads the bundle to the Central Publisher Portal, which
+# publishes it to Maven Central. Pushing a java/v* tag by hand also publishes
+# it.
+#
+# Everything stays off until the repository variable JAVA_RELEASE_ENABLED is
+# "true". Never enable it without an explicit request from the owner. The
+# maven-central environment holds the secrets and must allow java/v* tags:
+#   JAVA_SIGNING_KEY, JAVA_SIGNING_PASSWORD  (ASCII-armored private key; its
+#                                             public half on a keyserver)
 #   CENTRAL_PORTAL_TOKEN                      (base64 of "username:password"
 #                                              from a Portal user token)
-# The upload is USER_MANAGED: the Portal validates the bundle and waits for a
-# person to press Publish, so this workflow alone never makes a release public.
+name: Java release
 on:
+  workflow_run:
+    workflows: ["Java CI"]
+    types: [completed]
+    branches: [main]
+  # On main it plans a release; on a java/vX.Y.Z tag it builds and publishes
+  # that tag.
+  workflow_dispatch:
   push:
     tags: ['java/v*']
 permissions:
   contents: read
+concurrency:
+  group: java-release-${{ github.ref_type == 'tag' && github.ref_name || 'plan' }}
+  cancel-in-progress: false
 defaults:
   run:
-    working-directory: java
+    shell: bash
 jobs:
-  release:
-    if: vars.JAVA_RELEASE_ENABLED == 'true'
+  version:
+    name: Bump, commit and tag the next release
+    if: >-
+      vars.JAVA_RELEASE_ENABLED == 'true'
+      && ((github.event_name == 'workflow_dispatch' && github.ref_type == 'branch')
+        || (github.event_name == 'workflow_run'
+          && github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    environment: maven-central
+    timeout-minutes: 10
+    # Pushes the release commit to main with the job token, as the Rust
+    # release does.
+    permissions:
+      contents: write
+      actions: write
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Decide the next version
+        id: plan
+        run: |
+          java java/scripts/Release.java "$(git rev-parse HEAD)" --repository "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/plan.json"
+          if [ -s "$RUNNER_TEMP/plan.json" ]; then
+            echo "tag=$(jq -r .tag "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+            jq -r .notes "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/notes.md"
+          fi
+          echo "version=$(sed -n 's/^version=//p' java/gradle.properties)" >> "$GITHUB_OUTPUT"
+      # [skip ci] keeps the release commit from starting another run. Release
+      # commits from the other languages are rebased over; a newer commit that
+      # changes java/ stops this run, and that commit's run releases.
+      - name: Commit the release
+        id: commit
+        if: steps.plan.outputs.tag != ''
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          tested="$(git rev-parse HEAD)"
+          if [ -z "$(git status --porcelain java)" ]; then
+            git fetch origin main
+            git merge-base --is-ancestor "$tested" origin/main
+            echo "sha=$tested" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add java/gradle.properties java/CHANGELOG.md java/README.md
+          git commit -m "chore(release): $TAG [skip ci]"
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            if [ -n "$(git log --format=%H "$tested..origin/main" -- java)" ]; then
+              echo "::notice::main has newer Java changes; their release run releases them"
+              exit 0
+            fi
+            git rebase origin/main
+            if git push origin HEAD:main; then
+              echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep $((attempt * 5))
+          done
+          exit 1
+      - name: Tag and create the GitHub release
+        if: steps.commit.outputs.sha != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" > /dev/null
+          gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f name="Java ${TAG#java/}" \
+            -F body=@"$RUNNER_TEMP/notes.md" -f make_latest=false > /dev/null
+      # A tag whose publishing run failed or was cancelled has no Maven Central
+      # release, and the planner will not tag it again, so every later run
+      # starts publishing until Maven Central has it.
+      - name: Start the publishing run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PLANNED: ${{ steps.commit.outputs.sha != '' && steps.plan.outputs.tag || '' }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          if [ -n "$PLANNED" ]; then
+            tag="$PLANNED"
+          else
+            tag="java/v$VERSION"
+            git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null || exit 0
+          fi
+          version="${tag#java/v}"
+          status=$(curl -sS -o /dev/null -w '%{http_code}' \
+            "https://repo1.maven.org/maven2/com/udibo/udibo-http-error/$version/udibo-http-error-$version.pom")
+          case "$status" in
+            200) echo "::notice::$tag is already on Maven Central"; exit 0 ;;
+            404) ;;
+            *) echo "::error::Maven Central answered $status for $tag"; exit 1 ;;
+          esac
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/java-release.yml/dispatches" \
+            -f ref="$tag"
+
+  build:
+    name: Build and check the release
+    if: >-
+      vars.JAVA_RELEASE_ENABLED == 'true'
+      && github.ref_type == 'tag'
+      && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: java
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Release only commits that are on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: The tag names the version in gradle.properties
+        run: |
+          version="$(sed -n 's/^version=//p' gradle.properties)"
+          test "java/v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match $version"; exit 1; }
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -32,27 +170,70 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-disabled: true
-      - name: Read the version from the tag
-        id: version
+      - name: Tests, vectors and a clean consumer against the staged artifact
         run: |
-          version="${GITHUB_REF_NAME#java/v}"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad tag $GITHUB_REF_NAME"; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Build, test and stage the signed artifacts
+          ./gradlew build spotlessCheck publishAllPublicationsToStagingRepository --no-configuration-cache
+          ./gradlew -p consumer run
+
+  publish:
+    name: Publish to Maven Central
+    needs: build
+    if: vars.JAVA_RELEASE_ENABLED == 'true' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: maven-central
+      url: https://central.sonatype.com/artifact/com.udibo/udibo-http-error
+    defaults:
+      run:
+        working-directory: java
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-disabled: true
+      - name: Stage the signed artifacts
         env:
           JAVA_SIGNING_KEY: ${{ secrets.JAVA_SIGNING_KEY }}
           JAVA_SIGNING_PASSWORD: ${{ secrets.JAVA_SIGNING_PASSWORD }}
-        run: ./gradlew build spotlessCheck publishAllPublicationsToStagingRepository -PreleaseVersion=${{ steps.version.outputs.version }} --no-configuration-cache
-      - name: Check a clean consumer against the staged artifacts
-        run: ./gradlew -p consumer run -PhttpErrorVersion=${{ steps.version.outputs.version }}
-      - name: Upload the bundle to the Central Publisher Portal
+        run: |
+          ./gradlew publishAllPublicationsToStagingRepository --no-configuration-cache
+          find build/staging-deploy -name '*.jar' | while read -r jar; do
+            test -f "$jar.asc" || { echo "::error::$jar is not signed"; exit 1; }
+          done
+      # AUTOMATIC: once the Portal validates the bundle it publishes it, with
+      # no button to press. A release on Maven Central cannot be taken back.
+      - name: Upload the bundle to the Central Publisher Portal and wait for it
         env:
           CENTRAL_PORTAL_TOKEN: ${{ secrets.CENTRAL_PORTAL_TOKEN }}
+          TAG: ${{ github.ref_name }}
         run: |
           cd build/staging-deploy
           find . -name 'maven-metadata*' -delete
           zip -qr ../central-bundle.zip .
-          curl --fail-with-body -sS -X POST \
+          id=$(curl --fail-with-body -sS -X POST \
             -H "Authorization: Bearer $CENTRAL_PORTAL_TOKEN" \
             -F "bundle=@../central-bundle.zip" \
-            "https://central.sonatype.com/api/v1/publisher/upload?publishingType=USER_MANAGED&name=udibo-http-error-${{ steps.version.outputs.version }}"
+            "https://central.sonatype.com/api/v1/publisher/upload?publishingType=AUTOMATIC&name=udibo-http-error-${TAG#java/v}")
+          echo "deployment $id"
+          for attempt in $(seq 1 60); do
+            sleep 30
+            state=$(curl --fail-with-body -sS -X POST \
+              -H "Authorization: Bearer $CENTRAL_PORTAL_TOKEN" \
+              "https://central.sonatype.com/api/v1/publisher/status?id=$id" | jq -r .deploymentState)
+            echo "$state"
+            case "$state" in
+              PUBLISHED) exit 0 ;;
+              FAILED)
+                curl -sS -X POST -H "Authorization: Bearer $CENTRAL_PORTAL_TOKEN" \
+                  "https://central.sonatype.com/api/v1/publisher/status?id=$id" | jq .errors
+                exit 1 ;;
+            esac
+          done
+          echo "::warning::deployment $id is still $state; check https://central.sonatype.com/publishing/deployments"
