@@ -147,7 +147,7 @@ describe("every workflow", () => {
   it("runs no job but the release jobs in an environment", () => {
     expect(jobsMatching((job) => environmentName(job) !== undefined)).toEqual([
       "ci.yml: release",
-      "java-release.yml: release",
+      "java-release.yml: publish",
       "python-release.yml: publish",
       "rust-release.yml: release",
     ]);
@@ -179,9 +179,11 @@ describe("every workflow", () => {
   it("uploads to Maven Central only from the maven-central environment, once JAVA_RELEASE_ENABLED is set", () => {
     const javaRelease = workflows.find(
       ({ file }) => file === "java-release.yml",
-    )!.workflow.jobs.release!;
+    )!.workflow.jobs.publish!;
     expect(environmentName(javaRelease)).toBe("maven-central");
-    expect(javaRelease.if).toBe("vars.JAVA_RELEASE_ENABLED == 'true'");
+    expect(javaRelease.if).toBe(
+      "vars.JAVA_RELEASE_ENABLED == 'true' && github.ref_type == 'tag'",
+    );
     expect(grantsIdToken(javaRelease.permissions)).toBe(false);
   });
 
