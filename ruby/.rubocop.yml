@@ -1,0 +1,18 @@
+plugins:
+  - rubocop-performance
+  - rubocop-minitest
+require: ./scripts/safety.rb
+AllCops:
+  TargetRubyVersion: 3.4
+  NewCops: enable
+Style/StringLiterals:
+  EnforcedStyle: double_quotes
+Metrics:
+  Enabled: false
+Layout/LineLength:
+  Max: 125
+  Exclude: [lib/udibo/http_error/defaults.rb]
+Minitest/MultipleAssertions:
+  Enabled: false
+Style/Documentation:
+  Exclude: [test/**/*.rb]

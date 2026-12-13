@@ -1,0 +1,18 @@
+# frozen_string_literal: true
+
+source "https://rubygems.org", cooldown: 3
+
+gemspec
+gem "actionpack", "~> 8.1"
+gem "bundler-audit"
+gem "minitest"
+gem "puma"
+gem "rack", "~> 3.2"
+gem "rake"
+gem "rubocop"
+gem "rubocop-minitest"
+gem "rubocop-performance"
+gem "simplecov"
+gem "simplecov_json_formatter"
+gem "steep"
+gem "yard"
