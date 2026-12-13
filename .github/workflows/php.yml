@@ -1,0 +1,74 @@
+name: PHP CI
+on:
+  push:
+    branches: [main]
+    paths: &paths ['php/**', 'conformance/**', '.github/codecov.yml', '.github/workflows/php*.yml']
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: php
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4', '8.5', '8.6']
+        dependencies: [highest, lowest]
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, dom, xml, xmlwriter, zip
+          tools: composer:2.11
+          coverage: xdebug
+      - run: composer validate --strict
+      - name: Resolve dependencies for this PHP version
+        run: |
+          if [[ "${{ matrix.dependencies }}" == highest && "${{ matrix.php }}" == 8.4 ]]; then
+            composer install --no-interaction
+          else
+            # Isolate the test matrix from the PHP range of development linters.
+            version=^13
+            if [[ "${{ matrix.php }}" == 8.3 ]]; then version=^12; fi
+            jq --arg version "$version" '.["require-dev"] = {"phpunit/phpunit":$version,"nyholm/psr7":"^1.8.3"}' composer.json > matrix.json
+            export COMPOSER=matrix.json
+            echo "COMPOSER=matrix.json" >> "$GITHUB_ENV"
+            args=()
+            if [[ "${{ matrix.dependencies }}" == lowest ]]; then args+=(--prefer-lowest --prefer-stable); fi
+            composer update "${args[@]}" --no-interaction
+          fi
+      - run: composer audit
+      - run: vendor/bin/phpunit --coverage-clover coverage.xml
+        env:
+          XDEBUG_MODE: coverage
+      - run: python3 scripts/coverage.py 100
+      - run: unset COMPOSER && bash scripts/check-consumer.sh
+      - if: matrix.php == '8.4' && matrix.dependencies == 'highest'
+        run: |
+          vendor/bin/phpstan analyse
+          vendor/bin/php-cs-fixer fix --dry-run --diff
+          vendor/bin/composer-require-checker check
+          vendor/bin/composer-unused
+          php scripts/exports.php
+          php -d zend.assertions=1 scripts/docs.php
+          python3 -m unittest discover -s scripts
+          cd ..
+          python3 php/scripts/release.py --dry-run
+          bash php/scripts/split.sh
+      - uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f
+        if: matrix.php == '8.4' && matrix.dependencies == 'highest'
+        with:
+          files: php/coverage.xml
+          flags: php
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false

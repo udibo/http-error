@@ -1,0 +1,4 @@
+<phpunit bootstrap="vendor/autoload.php" cacheDirectory=".phpunit.cache" failOnWarning="true" failOnRisky="true">
+  <testsuites><testsuite name="HTTP errors"><directory>tests</directory></testsuite></testsuites>
+  <source><include><directory>src</directory></include></source>
+</phpunit>
