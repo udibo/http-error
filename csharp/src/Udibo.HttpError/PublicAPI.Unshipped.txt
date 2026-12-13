@@ -1,0 +1,39 @@
+#nullable enable
+Udibo.HttpError.HttpErrorException
+Udibo.HttpError.HttpErrorException.Detail.get -> string!
+Udibo.HttpError.HttpErrorException.Expose.get -> bool
+Udibo.HttpError.HttpErrorException.Extensions.get -> System.Text.Json.Nodes.JsonObject!
+Udibo.HttpError.HttpErrorException.Headers.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string!>>!
+Udibo.HttpError.HttpErrorException.HttpErrorException(Udibo.HttpError.HttpErrorOptions? options = null) -> void
+Udibo.HttpError.HttpErrorException.Instance.get -> string?
+Udibo.HttpError.HttpErrorException.Status.get -> int
+Udibo.HttpError.HttpErrorException.Title.get -> string!
+Udibo.HttpError.HttpErrorException.ToJsonBytes() -> byte[]!
+Udibo.HttpError.HttpErrorException.ToProblemDetails() -> System.Text.Json.Nodes.JsonObject!
+Udibo.HttpError.HttpErrorException.ToResponse() -> System.Net.Http.HttpResponseMessage!
+Udibo.HttpError.HttpErrorException.Type.get -> string?
+Udibo.HttpError.HttpErrorOptions
+Udibo.HttpError.HttpErrorOptions.Cause.get -> System.Exception?
+Udibo.HttpError.HttpErrorOptions.Cause.init -> void
+Udibo.HttpError.HttpErrorOptions.Detail.get -> string?
+Udibo.HttpError.HttpErrorOptions.Detail.init -> void
+Udibo.HttpError.HttpErrorOptions.Expose.get -> bool?
+Udibo.HttpError.HttpErrorOptions.Expose.init -> void
+Udibo.HttpError.HttpErrorOptions.Extensions.get -> System.Text.Json.Nodes.JsonObject?
+Udibo.HttpError.HttpErrorOptions.Extensions.init -> void
+Udibo.HttpError.HttpErrorOptions.Headers.get -> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, string!>>?
+Udibo.HttpError.HttpErrorOptions.Headers.init -> void
+Udibo.HttpError.HttpErrorOptions.HttpErrorOptions() -> void
+Udibo.HttpError.HttpErrorOptions.Instance.get -> string?
+Udibo.HttpError.HttpErrorOptions.Instance.init -> void
+Udibo.HttpError.HttpErrorOptions.Message.get -> string?
+Udibo.HttpError.HttpErrorOptions.Message.init -> void
+Udibo.HttpError.HttpErrorOptions.Status.get -> int
+Udibo.HttpError.HttpErrorOptions.Status.init -> void
+Udibo.HttpError.HttpErrorOptions.Title.get -> string?
+Udibo.HttpError.HttpErrorOptions.Title.init -> void
+Udibo.HttpError.HttpErrorOptions.Type.get -> string?
+Udibo.HttpError.HttpErrorOptions.Type.init -> void
+static Udibo.HttpError.HttpErrorException.From(System.Exception! error) -> Udibo.HttpError.HttpErrorException!
+static Udibo.HttpError.HttpErrorException.FromResponseAsync(System.Net.Http.HttpResponseMessage! response, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.HttpError.HttpErrorException!>!
+static Udibo.HttpError.HttpErrorException.Parse(int status, System.ReadOnlySpan<byte> body) -> Udibo.HttpError.HttpErrorException!

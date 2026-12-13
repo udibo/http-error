@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><Description>HTTP exceptions and RFC 9457 Problem Details for .NET.</Description></PropertyGroup>
+</Project>
