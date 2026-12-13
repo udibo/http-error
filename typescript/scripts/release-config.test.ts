@@ -148,6 +148,7 @@ describe("every workflow", () => {
     expect(jobsMatching((job) => environmentName(job) !== undefined)).toEqual([
       "ci.yml: release",
       "java-release.yml: publish",
+      "php-release.yml: release",
       "python-release.yml: publish",
       "ruby-release.yml: release",
       "rust-release.yml: release",
@@ -205,6 +206,16 @@ describe("every workflow", () => {
       "vars.JAVA_RELEASE_ENABLED == 'true' && github.ref_type == 'tag'",
     );
     expect(grantsIdToken(javaRelease.permissions)).toBe(false);
+  });
+
+  it("updates the Composer mirror only from the owner-gated PHP environment", () => {
+    const phpRelease = workflows.find(({ file }) => file === "php-release.yml")!
+      .workflow.jobs.release!;
+    expect(environmentName(phpRelease)).toBe("php-release");
+    expect(phpRelease.if?.trim()).toMatch(
+      /^vars\.PHP_RELEASE_ENABLED == 'true' &&/,
+    );
+    expect(phpRelease.permissions).toEqual({ contents: "write" });
   });
 
   it("runs no workflow on pull_request_target", () => {
