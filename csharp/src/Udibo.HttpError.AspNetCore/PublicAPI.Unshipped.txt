@@ -1,0 +1,3 @@
+#nullable enable
+static Udibo.HttpError.AspNetCore.HttpResponseExtensions.WriteHttpErrorAsync(this Microsoft.AspNetCore.Http.HttpResponse! response, Udibo.HttpError.HttpErrorException! error, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.HttpError.AspNetCore.HttpResponseExtensions
