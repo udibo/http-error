@@ -42,12 +42,13 @@ jobs:
         env:
           TAG: ${{ steps.plan.outputs.tag }}
         run: |
+          python3 scripts/release-test.py
           dotnet restore --locked-mode
           python3 scripts/release-age.py
           dotnet test -c Release --no-restore
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add Directory.Build.props CHANGELOG.md
+          git add Directory.Build.props CHANGELOG.md tests/packages.lock.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(release): $TAG [skip ci]"
           fi

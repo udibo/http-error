@@ -13,7 +13,8 @@ A successful C# CI push on main plans subsequent releases. A feature or
 pre-1.0 breaking change bumps the minor version. Fixes, performance changes,
 reverts and dependency updates bump the patch. A newer Directory.Build.props
 version with a matching CHANGELOG.md section wins. The two packages share
-one version. Project references and external lock entries do not embed it.
+one version. The test lock tracks the adapter dependency on the core. The
+planner updates that reference and preserves external dependency pins.
 The workflow packs, commits any bump, tags csharp/vX.Y.Z, publishes packages
 and symbols via OIDC and creates the GitHub release. If a push fails after
 tagging, inspect which packages reached NuGet before retrying the failed step.
