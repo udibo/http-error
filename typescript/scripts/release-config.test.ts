@@ -149,6 +149,7 @@ describe("every workflow", () => {
       "ci.yml: release",
       "java-release.yml: publish",
       "python-release.yml: publish",
+      "ruby-release.yml: release",
       "rust-release.yml: release",
     ]);
   });
@@ -162,8 +163,27 @@ describe("every workflow", () => {
     expect(jobsMatching((job) => grantsIdToken(job.permissions))).toEqual([
       "ci.yml: release",
       "python-release.yml: publish",
+      "ruby-release.yml: release",
       "rust-release.yml: release",
     ]);
+  });
+
+  it("restricts RubyGems OIDC to owner-enabled successful main builds", () => {
+    const ruby = workflows.find(
+      ({ file }) => file === "ruby-release.yml",
+    )!.workflow;
+    const job = ruby.jobs.release!;
+    expect(environmentName(job)).toBe("rubygems");
+    expect(job.if).toBe(
+      "vars.RUBY_RELEASE_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository",
+    );
+    expect(ruby.on).toEqual({
+      workflow_run: {
+        workflows: ["Ruby CI"],
+        types: ["completed"],
+        branches: ["main"],
+      },
+    });
   });
 
   it("publishes crates only from the crates-io environment, once RUST_RELEASE_ENABLED is set", () => {
