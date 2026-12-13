@@ -1,0 +1,55 @@
+name: C# CI
+on:
+  pull_request:
+    paths: ['csharp/**', 'conformance/**', '.github/workflows/csharp*.yml']
+  push:
+    branches: [main]
+    paths: ['csharp/**', 'conformance/**', '.github/workflows/csharp*.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: csharp
+    shell: bash
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        runtime: ['10']
+        include:
+          - os: ubuntu-latest
+            runtime: '11'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: csharp/global.json
+          dotnet-version: ${{ matrix.runtime }}.0.x
+      - run: dotnet restore --locked-mode
+      - run: dotnet format --no-restore --verify-no-changes
+      - run: dotnet build -c Release --no-restore
+      - name: Test the core and Kestrel against every vector
+        run: |
+          if [[ "${{ matrix.runtime }}" == 11 ]]; then
+            dotnet --roll-forward LatestMajor tests/bin/Release/net10.0/Tests.dll
+          else
+            dotnet test --no-build -c Release --coverage --coverage-output-format cobertura
+          fi
+      - if: matrix.runtime == '10'
+        run: python3 scripts/coverage-floor.py 95 tests/bin/Release/net10.0/TestResults/*.cobertura.xml
+      - if: runner.os == 'Linux' && matrix.runtime == '10'
+        run: |
+          python3 scripts/release-age.py
+          python3 scripts/release-test.py
+          bash scripts/check-consumer.sh
+      - uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f
+        if: runner.os == 'Linux' && matrix.runtime == '10'
+        with:
+          flags: csharp
+          directory: csharp/tests/bin/Release/net10.0/TestResults
+          token: ${{ secrets.CODECOV_TOKEN }}

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><Description>Write Udibo HTTP errors to ASP.NET Core responses.</Description></PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+    <ProjectReference Include="../Udibo.HttpError/Udibo.HttpError.csproj"/>
+  </ItemGroup>
+</Project>
