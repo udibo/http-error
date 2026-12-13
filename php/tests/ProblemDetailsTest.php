@@ -128,6 +128,8 @@ final class ProblemDetailsTest extends TestCase
     {
         yield [['extensions' => ['nested' => [9007199254740992]]]];
         yield [['headers' => ['Content-Length' => '1']]];
+        yield [['headers' => ['cOnNeCtIoN' => 'close']]];
+        yield [['headers' => ['TRANSFER-Encoding' => 'chunked']]];
         yield [['headers' => ['bad name' => 'x']]];
         yield [['headers' => ['x' => "y\r\nz"]]];
         yield [['status' => '404']];
