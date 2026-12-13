@@ -29,6 +29,12 @@ def bump(previous, commits):
     return [None, f"{major}.{minor}.{patch+1}", f"{major}.{minor+1}.0", f"{major+1}.0.0"][level]
 
 
+def update_lock(text, target):
+    """The adapter's project reference is versioned in the test lock."""
+    return re.sub(r'("Udibo\.HttpError": ")\[\d+\.\d+\.\d+, \)"',
+                  lambda m: m[1] + f'[{target}, )"', text)
+
+
 def plan():
     props = Path("Directory.Build.props")
     changelog = Path("CHANGELOG.md")
@@ -52,6 +58,8 @@ def plan():
             current = target
         elif tuple(map(int,current.split("."))) <= tuple(map(int,prior.split("."))):
             raise ValueError("Version must increase")
+    lock = Path("tests/packages.lock.json")
+    lock.write_text(update_lock(lock.read_text(), current))
     marker = f"\n## {current}\n"
     section = notes.partition(marker)[2].split("\n## ")[0].strip()
     if not section:
