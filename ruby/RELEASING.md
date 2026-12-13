@@ -15,3 +15,9 @@ and fixes, perf changes, reverts and dependency updates bump the patch.
 A hand-edited VERSION must have its own matching CHANGELOG.md section.
 The workflow tests the planned gem, pushes the release commit and tag
 atomically, publishes with OIDC and creates the GitHub release.
+
+The read-only verification job downloads the exact release archives
+from RubyGems, compares SHA-256 digests with the local builds and
+installs them into a fresh gem home. If registry propagation takes longer
+than the retry window, rerun only the failed verification job. Investigate
+any digest mismatch before using the release.

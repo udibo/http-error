@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 dir=$(mktemp -d)
-bundle exec gem build udibo-http_error.gemspec --output "$dir/error.gem"
+if [[ -n ${1:-} ]]; then
+  cp "$1/udibo-http_error-$(cat VERSION).gem" "$dir/error.gem"
+else
+  bundle exec gem build udibo-http_error.gemspec --output "$dir/error.gem"
+fi
 cd "$dir"
 export GEM_HOME="$dir/gems" GEM_PATH="$dir/gems"
 gem install --local --no-document error.gem
