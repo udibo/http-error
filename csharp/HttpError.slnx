@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Udibo.HttpError.AspNetCore/Udibo.HttpError.AspNetCore.csproj" />
+    <Project Path="src/Udibo.HttpError/Udibo.HttpError.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Tests.csproj" />
+  </Folder>
+</Solution>

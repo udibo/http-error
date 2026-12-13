@@ -16,6 +16,9 @@ flags:
   php:
     paths: [php/]
     carryforward: true
+  csharp:
+    paths: [csharp/]
+    carryforward: true
   typescript:
     paths: [typescript/]
     carryforward: true
@@ -35,3 +38,7 @@ component_management:
     - component_id: php-http-error
       name: udibo/http-error
       paths: [php/src/]
+    - component_id: csharp-core
+      paths: [csharp/src/Udibo.HttpError/]
+    - component_id: csharp-aspnetcore
+      paths: [csharp/src/Udibo.HttpError.AspNetCore/]
