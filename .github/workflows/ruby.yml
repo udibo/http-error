@@ -1,0 +1,50 @@
+name: Ruby CI
+on:
+  pull_request:
+    paths: ['ruby/**', 'conformance/**', '.github/workflows/ruby*.yml', '.github/codecov.yml']
+  push:
+    branches: [main]
+    paths: ['ruby/**', 'conformance/**', '.github/workflows/ruby*.yml', '.github/codecov.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: ruby
+env:
+  COVERAGE_FLOOR: '98'
+  BUNDLE_FROZEN: 'true'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: ${{ matrix.ruby == 'head' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ['3.4', '4.0', head]
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+        with:
+          working-directory: ruby
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - run: COVERAGE=1 bundle exec rake
+      - run: ruby scripts/summary.rb >> "$GITHUB_STEP_SUMMARY"
+      - run: bundle exec ruby scripts/docs.rb
+      - name: Build and install using only the interpreter's default gems
+        run: bash scripts/consumer.sh
+      - if: matrix.ruby == '3.4'
+        run: |
+          bundle exec rubocop
+          bundle exec steep check
+          bundle exec bundle-audit check --update
+      - if: matrix.ruby == '3.4'
+        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f
+        with:
+          files: ruby/coverage/coverage.json
+          flags: ruby
+          token: ${{ secrets.CODECOV_TOKEN }}
