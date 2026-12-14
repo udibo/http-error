@@ -17,3 +17,15 @@ current = version(Path("Directory.Build.props").read_text())
 moved = update_lock(original, "0.99.99")
 assert moved != original
 assert update_lock(moved, current) == original
+
+from release import retry_tag
+
+tag = "csharp/v0.2.0"
+marked = tag + " Release run 123 from source"
+assert retry_tag(2, "123", "source", "source", "previous", marked) == tag
+assert retry_tag(2, "123", "source", "bump", "source", marked) == tag
+assert retry_tag(1, "123", "source", "source", "previous", marked) is None
+assert retry_tag(2, "124", "source", "source", "previous", marked) is None
+assert retry_tag(2, "123", "source", "newer", "bump", marked) is None
+assert retry_tag(2, "123", "source", "source", "previous", tag) is None
+assert retry_tag(2, "123", "source", "source", "previous", "other/v0.2.0 Release run 123 from source") is None
