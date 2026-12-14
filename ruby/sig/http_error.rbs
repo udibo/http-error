@@ -1,0 +1,49 @@
+module Udibo
+  class HttpError < StandardError
+    DEFAULTS: Hash[Integer, Array[String]]
+    MEMBERS: Array[String]
+    @original: Exception?
+    type value = nil | bool | String | Integer | Float | Array[value] | Hash[String, value]
+    type fields = Hash[String, String | Array[String]]
+    type rack_response = [Integer, fields, Array[String]]
+    interface _Controller
+      def status=: (Integer) -> void
+      def response: () -> untyped
+      def response_body=: (Array[String]) -> void
+    end
+    interface _Response
+      def code: () -> String
+      def body: () -> String?
+    end
+
+    attr_reader status: Integer
+    attr_reader title: String
+    attr_reader detail: String
+    attr_reader instance: String?
+    attr_reader type: String?
+    attr_reader expose: bool
+    attr_reader headers: Array[[String, String]]
+    attr_reader extensions: Hash[String, value]
+
+    def initialize: (?status: Integer, ?message: String?, ?detail: String?, ?title: String?,
+                     ?type: String?, ?instance: String?, ?expose: bool?, ?cause: Exception?,
+                     ?headers: fields | Array[[String, String]], ?extensions: Hash[String, value]) -> void
+    def cause: () -> Exception?
+    def self.from: (Exception) -> HttpError
+    def self.parse: (status: Integer, body: String) -> HttpError
+    def self.from_response: (_Response) -> HttpError
+    def to_h: () -> Hash[String, value]
+    def to_json: (*untyped) -> String
+    def to_rack: () -> rack_response
+
+    private
+    def text: (String?) -> String?
+    def string: (untyped) -> String
+    def snapshot: (untyped, ?Integer) -> untyped
+    def header_pairs: (fields | Array[[String, String]]) -> Array[[String, String]]
+
+    module ActionController
+      def self.included: (untyped) -> void
+    end
+  end
+end

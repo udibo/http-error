@@ -1,0 +1,113 @@
+name: Ruby release
+on:
+  workflow_run:
+    workflows: ['Ruby CI']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+concurrency: ruby-release
+jobs:
+  release:
+    if: >-
+      vars.RUBY_RELEASE_ENABLED == 'true' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      checksums: ${{ steps.archives.outputs.checksums }}
+    environment: rubygems
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+    defaults:
+      run:
+        working-directory: ruby
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+        with:
+          working-directory: ruby
+          ruby-version: '3.4'
+          bundler: '4.1.2'
+      - id: plan
+        env:
+          RELEASE_NOTES: ${{ runner.temp }}/notes.md
+        run: |
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+          BUNDLE_FROZEN=true bundle install
+          ruby scripts/release.rb
+      - if: steps.plan.outputs.tag
+        run: |
+          bundle exec rake
+          bash scripts/consumer.sh
+          gem build udibo-http_error.gemspec
+      - id: archives
+        if: steps.plan.outputs.tag
+        run: |
+          set -- "udibo-http_error-$(cat VERSION).gem"
+          test "$#" -eq 1
+          sha256sum "$@" | sed 's|  .*/|  |' > "$RUNNER_TEMP/checksums"
+          echo "checksums=$(base64 -w0 "$RUNNER_TEMP/checksums")" >> "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.tag
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add VERSION Gemfile.lock CHANGELOG.md
+          git diff --cached --quiet || git commit -m "chore(release): $TAG [skip ci]"
+          git tag "$TAG"
+          git push --atomic origin HEAD:main "refs/tags/$TAG"
+      - if: steps.plan.outputs.tag
+        uses: rubygems/configure-rubygems-credentials@7da9b777869e28bc99c1f0d8e41b3a4eb3712b8b
+        with:
+          owner: ${{ vars.RUBYGEMS_OWNER_ID }}
+      - if: steps.plan.outputs.tag
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gem push "udibo-http_error-$(cat VERSION).gem"
+          gh release create "$TAG" --verify-tag --notes-file "$RUNNER_TEMP/notes.md"
+
+  verify:
+    needs: release
+    if: needs.release.outputs.tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+        with:
+          working-directory: ruby
+          ruby-version: '3.4'
+          bundler: '4.1.2'
+      - name: Verify registry archives and install in an empty gem home
+        working-directory: ruby
+        env:
+          CHECKSUMS: ${{ needs.release.outputs.checksums }}
+        run: |
+          BUNDLE_FROZEN=true bundle install
+          dir=$(mktemp -d)
+          (
+            cd "$dir"
+            echo "$CHECKSUMS" | base64 -d > checksums
+            while read -r digest file; do
+              curl --proto '=https' --fail --location --silent --show-error --retry 8 --retry-all-errors \
+                --retry-delay 10 --max-time 30 --output "$file" "https://rubygems.org/downloads/$file"
+            done < checksums
+            sha256sum --check --strict checksums
+          )
+          bash scripts/consumer.sh "$dir"

@@ -148,7 +148,9 @@ describe("every workflow", () => {
     expect(jobsMatching((job) => environmentName(job) !== undefined)).toEqual([
       "ci.yml: release",
       "java-release.yml: publish",
+      "php-release.yml: release",
       "python-release.yml: publish",
+      "ruby-release.yml: release",
       "rust-release.yml: release",
     ]);
   });
@@ -162,8 +164,27 @@ describe("every workflow", () => {
     expect(jobsMatching((job) => grantsIdToken(job.permissions))).toEqual([
       "ci.yml: release",
       "python-release.yml: publish",
+      "ruby-release.yml: release",
       "rust-release.yml: release",
     ]);
+  });
+
+  it("restricts RubyGems OIDC to owner-enabled successful main builds", () => {
+    const ruby = workflows.find(
+      ({ file }) => file === "ruby-release.yml",
+    )!.workflow;
+    const job = ruby.jobs.release!;
+    expect(environmentName(job)).toBe("rubygems");
+    expect(job.if).toBe(
+      "vars.RUBY_RELEASE_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository",
+    );
+    expect(ruby.on).toEqual({
+      workflow_run: {
+        workflows: ["Ruby CI"],
+        types: ["completed"],
+        branches: ["main"],
+      },
+    });
   });
 
   it("publishes crates only from the crates-io environment, once RUST_RELEASE_ENABLED is set", () => {
@@ -185,6 +206,16 @@ describe("every workflow", () => {
       "vars.JAVA_RELEASE_ENABLED == 'true' && github.ref_type == 'tag'",
     );
     expect(grantsIdToken(javaRelease.permissions)).toBe(false);
+  });
+
+  it("updates the Composer mirror only from the owner-gated PHP environment", () => {
+    const phpRelease = workflows.find(({ file }) => file === "php-release.yml")!
+      .workflow.jobs.release!;
+    expect(environmentName(phpRelease)).toBe("php-release");
+    expect(phpRelease.if?.trim()).toMatch(
+      /^vars\.PHP_RELEASE_ENABLED == 'true' &&/,
+    );
+    expect(phpRelease.permissions).toEqual({ contents: "write" });
   });
 
   it("runs no workflow on pull_request_target", () => {

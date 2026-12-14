@@ -13,6 +13,12 @@ coverage:
 # A workflow only runs when its language changed, so the other flags carry
 # their last report forward.
 flags:
+  ruby:
+    paths: [ruby/]
+    carryforward: true
+  php:
+    paths: [php/]
+    carryforward: true
   csharp:
     paths: [csharp/]
     carryforward: true
@@ -32,6 +38,11 @@ fixes:
   - "github.com/udibo/http-error/go/::go/"
 component_management:
   individual_components:
+    - component_id: udibo-http_error
+      paths: [ruby/lib/]
+    - component_id: php-http-error
+      name: udibo/http-error
+      paths: [php/src/]
     - component_id: csharp-core
       paths: [csharp/src/Udibo.HttpError/]
     - component_id: csharp-aspnetcore

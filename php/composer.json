@@ -1,0 +1,24 @@
+{
+    "name": "udibo/http-error",
+    "description": "HTTP exceptions and RFC 9457 Problem Details for PSR-7",
+    "license": "MIT",
+    "extra": {"release-version": "0.1.0"},
+    "require": {
+        "php": "^8.3",
+        "php-64bit": "^8.3",
+        "psr/http-factory": "^1.1",
+        "psr/http-message": "^2.0"
+    },
+    "require-dev": {
+        "friendsofphp/php-cs-fixer": "^3.80",
+        "nyholm/psr7": "^1.8",
+        "phpstan/phpstan": "^2.1",
+        "phpstan/phpstan-strict-rules": "^2.0",
+        "phpunit/phpunit": "^12.0 || ^13.0",
+        "maglnet/composer-require-checker": "^4",
+        "icanhazstring/composer-unused": "^0.9"
+    },
+    "autoload": {"psr-4": {"Udibo\\HttpError\\": "src/"}},
+    "config": {"policy": {"cooldown": {"period": "3 days"}}},
+    "archive": {"exclude": ["/tests", "/scripts", "/composer.lock", "/phpstan.neon", "/phpunit.xml", "/.php-cs-fixer.php"]}
+}
