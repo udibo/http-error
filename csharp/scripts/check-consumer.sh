@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 dotnet pack --no-restore -c Release -o artifacts
+python3 scripts/package-audit.py
 root=$PWD
 consumer=$(mktemp -d)
 cd "$consumer"

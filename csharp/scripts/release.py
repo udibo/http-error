@@ -35,6 +35,37 @@ def update_lock(text, target):
                   lambda m: m[1] + f'[{target}, )"', text)
 
 
+def retry_tag(attempt, run_id, source, head, parent, tags):
+    """Resume only a tag from this workflow run on the same main revision."""
+    if attempt < 2 or source not in (head, parent):
+        return None
+    for row in tags.splitlines():
+        tag, _, annotation = row.partition(" ")
+        if re.fullmatch(r"csharp/v[0-9]+\.[0-9]+\.[0-9]+", tag) and annotation == f"Release run {run_id} from {source}":
+            return tag
+    return None
+
+
+def resume():
+    import os
+    source = git("rev-parse", "HEAD")
+    head = git("rev-parse", "origin/main")
+    parent = git("log", "-1", "--format=%P", head)
+    tags = git("tag", "--points-at", head, "--format=%(refname:short) %(subject)", "--list", "csharp/v*")
+    tag = retry_tag(int(os.environ["GITHUB_RUN_ATTEMPT"]), os.environ["GITHUB_RUN_ID"], source, head, parent, tags)
+    if tag:
+        print(tag)
+
+
+def write_notes(current, notes):
+    marker = f"\n## {current}\n"
+    section = notes.partition(marker)[2].split("\n## ")[0].strip()
+    if not section:
+        raise ValueError("Missing changelog section")
+    Path("artifacts").mkdir(exist_ok=True)
+    Path("artifacts/notes.md").write_text(section)
+
+
 def plan():
     props = Path("Directory.Build.props")
     changelog = Path("CHANGELOG.md")
@@ -60,14 +91,17 @@ def plan():
             raise ValueError("Version must increase")
     lock = Path("tests/packages.lock.json")
     lock.write_text(update_lock(lock.read_text(), current))
-    marker = f"\n## {current}\n"
-    section = notes.partition(marker)[2].split("\n## ")[0].strip()
-    if not section:
-        raise ValueError("Missing changelog section")
-    Path("artifacts").mkdir(exist_ok=True)
-    Path("artifacts/notes.md").write_text(section)
+    write_notes(current, notes)
     print(f"csharp/v{current}")
 
 
 if __name__ == "__main__":
-    plan()
+    import sys
+    if sys.argv[1:] == ["--resume"]:
+        resume()
+    elif sys.argv[1:] == ["--notes"]:
+        write_notes(version(Path("Directory.Build.props").read_text()), Path("CHANGELOG.md").read_text())
+    elif len(sys.argv) == 1:
+        plan()
+    else:
+        raise ValueError("Unexpected release arguments")

@@ -16,6 +16,15 @@ version with a matching CHANGELOG.md section wins. The two packages share
 one version. The test lock tracks the adapter dependency on the core. The
 planner updates that reference and preserves external dependency pins.
 The workflow packs, commits any bump, tags csharp/vX.Y.Z, publishes packages
-and symbols via OIDC and creates the GitHub release. If a push fails after
-tagging, inspect which packages reached NuGet before retrying the failed step.
+and symbols via OIDC and attaches a CycloneDX inventory to the GitHub
+release. CI checks both archives, dependency edges, Source Link, XML
+documentation and portable symbols before a tag is pushed.
+
+If publication fails after tagging, check NuGet for both packages and
+confirm that the release tag still points at main. Rerun the failed
+GitHub Actions run. Its annotated tag records the run ID and original
+commit. Only a retry of that run at the same release revision can reuse
+the tag. The workflow verifies the packages again and skips duplicates.
+A fresh dispatch cannot resume a previous run. If main has moved,
+leave the original tag intact and resolve the release with the owner.
 Never push release tags or publish by hand.
