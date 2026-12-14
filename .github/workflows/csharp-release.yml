@@ -81,4 +81,10 @@ jobs:
           for file in artifacts/*.nupkg; do
             dotnet nuget push "$file" --source https://api.nuget.org/v3/index.json --api-key "$API_KEY" --skip-duplicate
           done
-          gh release create "$TAG" artifacts/csharp.cdx.json --verify-tag --notes-file artifacts/notes.md
+          if assets=$(gh release view "$TAG" --json assets --jq '.assets[].name'); then
+            if ! grep -Fxq 'csharp.cdx.json' <<< "$assets"; then
+              gh release upload "$TAG" artifacts/csharp.cdx.json
+            fi
+          else
+            gh release create "$TAG" artifacts/csharp.cdx.json --verify-tag --notes-file artifacts/notes.md
+          fi

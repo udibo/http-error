@@ -3,10 +3,11 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
+import sys
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
-out = Path("artifacts")
+out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("artifacts")
 version = ET.parse("Directory.Build.props").findtext(".//Version")
 revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
 names = ("Udibo.HttpError", "Udibo.HttpError.AspNetCore")
