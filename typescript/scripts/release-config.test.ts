@@ -147,6 +147,7 @@ describe("every workflow", () => {
   it("runs no job but the release jobs in an environment", () => {
     expect(jobsMatching((job) => environmentName(job) !== undefined)).toEqual([
       "ci.yml: release",
+      "csharp-release.yml: release",
       "java-release.yml: publish",
       "php-release.yml: release",
       "python-release.yml: publish",
@@ -163,6 +164,7 @@ describe("every workflow", () => {
     ).toEqual([]);
     expect(jobsMatching((job) => grantsIdToken(job.permissions))).toEqual([
       "ci.yml: release",
+      "csharp-release.yml: release",
       "python-release.yml: publish",
       "ruby-release.yml: release",
       "rust-release.yml: release",
