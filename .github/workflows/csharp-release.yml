@@ -1,0 +1,72 @@
+name: C# release
+on:
+  workflow_run:
+    workflows: ['C# CI']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: csharp-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: >-
+      vars.CSHARP_RELEASE_ENABLED == 'true' && github.ref == 'refs/heads/main'
+      && (github.event_name == 'workflow_dispatch' ||
+          (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-latest
+    environment: nuget
+    permissions:
+      contents: write
+      id-token: write
+    defaults:
+      run:
+        working-directory: csharp
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: csharp/global.json
+      - id: plan
+        run: |
+          git fetch origin main
+          if [[ $(git rev-parse HEAD) != $(git rev-parse origin/main) ]]; then exit 0; fi
+          tag=$(python3 scripts/release.py)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.tag
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          python3 scripts/release-test.py
+          dotnet restore --locked-mode
+          python3 scripts/release-age.py
+          dotnet test -c Release --no-restore
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add Directory.Build.props CHANGELOG.md tests/packages.lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): $TAG [skip ci]"
+          fi
+          dotnet pack -c Release --no-restore -o artifacts -p:ContinuousIntegrationBuild=true
+          git tag "$TAG"
+          git push --atomic origin HEAD:main "refs/tags/$TAG"
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841
+        if: steps.plan.outputs.tag
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - if: steps.plan.outputs.tag
+        env:
+          API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          for file in artifacts/*.nupkg; do
+            dotnet nuget push "$file" --source https://api.nuget.org/v3/index.json --api-key "$API_KEY" --skip-duplicate
+          done
+          gh release create "$TAG" --verify-tag --notes-file artifacts/notes.md
