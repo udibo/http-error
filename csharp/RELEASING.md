@@ -3,8 +3,9 @@
 Only Kyle enables publishing. Create a nuget.org account with 2FA, configure
 Trusted Publishing for udibo/http-error, workflow csharp-release.yml and
 environment nuget. Create that GitHub environment restricted to main, set
-NUGET_USER to the account name and allow the release bot to push its release
-commit and tags under the repository rules. Both package IDs must be covered
+NUGET_USER to the account name. The release commit and tag are pushed by the
+`version` job in the `release` environment, whose DEPLOY_KEY is the deploy key
+the main ruleset lets bypass; nuget holds no push credential. Both package IDs must be covered
 by the publisher policy. XML API docs travel inside each package for IDE use.
 Only then set CSHARP_RELEASE_ENABLED to true and dispatch on main for the
 first release.
