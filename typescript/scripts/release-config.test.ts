@@ -148,10 +148,12 @@ describe("every workflow", () => {
     expect(jobsMatching((job) => environmentName(job) !== undefined)).toEqual([
       "ci.yml: release",
       "csharp-release.yml: release",
+      "java-release.yml: version",
       "java-release.yml: publish",
       "php-release.yml: release",
       "python-release.yml: publish",
       "ruby-release.yml: release",
+      "rust-release.yml: version",
       "rust-release.yml: release",
     ]);
   });

@@ -31,6 +31,7 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
         with:
           working-directory: ruby

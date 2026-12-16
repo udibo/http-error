@@ -47,9 +47,10 @@ jobs:
           && github.event.workflow_run.conclusion == 'success'
           && github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-latest
+    environment: release
     timeout-minutes: 10
-    # Pushes the release commit to main with the job token, as the Rust
-    # release does.
+    # Pushes the release commit to main with the release environment's deploy
+    # key, the only actor the main ruleset lets bypass pull requests.
     permissions:
       contents: write
       actions: write
@@ -58,6 +59,7 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
