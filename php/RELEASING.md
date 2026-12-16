@@ -3,8 +3,9 @@
 The owner creates the read-only udibo/http-error-php mirror with an empty
 main branch history, grants a mirror-only contents write credential as
 PHP_MIRROR_TOKEN in the php-release environment, and restricts the environment
-to main and php/v* tags. Allow the workflow token to push the release commit
-and tag in the source repository. Supply CODECOV_TOKEN and verify the first
+to main and php/v* tags. The `version` job pushes the release commit and tag
+in the source repository from the `release` environment with its DEPLOY_KEY,
+the deploy key the main ruleset lets bypass. Supply CODECOV_TOKEN and verify the first
 php upload. Configure a phpDocumentor build on the mirror's version tags
 and serve its output on the owner's documentation host.
 

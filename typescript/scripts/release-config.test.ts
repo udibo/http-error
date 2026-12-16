@@ -147,11 +147,14 @@ describe("every workflow", () => {
   it("runs no job but the release jobs in an environment", () => {
     expect(jobsMatching((job) => environmentName(job) !== undefined)).toEqual([
       "ci.yml: release",
+      "csharp-release.yml: version",
       "csharp-release.yml: release",
       "java-release.yml: version",
       "java-release.yml: publish",
+      "php-release.yml: version",
       "php-release.yml: release",
       "python-release.yml: publish",
+      "ruby-release.yml: version",
       "ruby-release.yml: release",
       "rust-release.yml: version",
       "rust-release.yml: release",
@@ -180,7 +183,7 @@ describe("every workflow", () => {
     const job = ruby.jobs.release!;
     expect(environmentName(job)).toBe("rubygems");
     expect(job.if).toBe(
-      "vars.RUBY_RELEASE_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository",
+      "vars.RUBY_RELEASE_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && needs.version.outputs.tag != ''",
     );
     expect(ruby.on).toEqual({
       workflow_run: {

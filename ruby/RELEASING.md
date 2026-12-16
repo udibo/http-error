@@ -4,8 +4,9 @@ The owner creates a RubyGems account with MFA and configures a pending
 trusted publisher for `udibo-http_error`, repository `udibo/http-error`,
 workflow `ruby-release.yml`, environment `rubygems`. Create that GitHub
 environment restricted to main, set `RUBYGEMS_OWNER_ID` to the numeric
-RubyGems owner ID and allow the workflow token to push release commits
-and tags. RubyDoc.info builds YARD from the public gem automatically at
+RubyGems owner ID. Release commits and tags are pushed by the `version`
+job in the `release` environment with its DEPLOY_KEY, the deploy key the
+main ruleset lets bypass. RubyDoc.info builds YARD from the public gem automatically at
 https://www.rubydoc.info/gems/udibo-http_error. Verify the page after release.
 
 Only Kyle sets `RUBY_RELEASE_ENABLED=true`. Until then no release runs.

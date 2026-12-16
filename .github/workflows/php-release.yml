@@ -13,7 +13,63 @@ concurrency:
   group: php-release
   cancel-in-progress: false
 jobs:
+  # The release environment holds DEPLOY_KEY, the only actor the main ruleset
+  # lets push the release commit; php-release holds only the mirror token.
+  version:
+    if: >-
+      vars.PHP_RELEASE_ENABLED == 'true' &&
+      ((github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.event == 'push')
+       || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+       || github.event_name == 'push')
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      tag: ${{ steps.plan.outputs.tag }}
+      notes: ${{ steps.plan.outputs.notes }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
+      - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea
+        with:
+          php-version: '8.4'
+          tools: composer:2.11
+      - name: Verify ancestry and prepare the release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "php/v$(jq -r '.extra["release-version"]' php/composer.json)"
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+            echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+          python3 php/scripts/release.py > "$RUNNER_TEMP/plan"
+          if [[ -s "$RUNNER_TEMP/plan" ]]; then
+            tag=$(jq -r .tag "$RUNNER_TEMP/plan")
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add php/composer.{json,lock} php/CHANGELOG.md php/skills
+            git diff --cached --quiet || git commit -m "chore(release): $tag [skip ci]"
+            git tag "$tag"
+            git push --atomic origin HEAD:main "refs/tags/$tag"
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+            echo "notes=$(jq -r .notes "$RUNNER_TEMP/plan" | base64 -w0)" >> "$GITHUB_OUTPUT"
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
   release:
+    needs: version
     if: >-
       vars.PHP_RELEASE_ENABLED == 'true' &&
       ((github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
@@ -29,37 +85,12 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           fetch-depth: 0
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-          ssh-key: ${{ secrets.DEPLOY_KEY }}
-      - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea
-        with:
-          php-version: '8.4'
-          tools: composer:2.11
-      - name: Verify ancestry and prepare the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          git merge-base --is-ancestor HEAD origin/main
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            test "$GITHUB_REF_NAME" = "php/v$(jq -r '.extra["release-version"]' php/composer.json)"
-            echo "TAG=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
-            exit 0
-          fi
-          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
-          python3 php/scripts/release.py > "$RUNNER_TEMP/plan"
-          if [[ -s "$RUNNER_TEMP/plan" ]]; then
-            tag=$(jq -r .tag "$RUNNER_TEMP/plan")
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add php/composer.{json,lock} php/CHANGELOG.md php/skills
-            git diff --cached --quiet || git commit -m "chore(release): $tag [skip ci]"
-            git tag "$tag"
-            git push --atomic origin HEAD:main "refs/tags/$tag"
-            echo "TAG=$tag" >> "$GITHUB_ENV"
-          fi
+          ref: ${{ needs.version.outputs.sha }}
+          persist-credentials: false
       - name: Update the read-only Composer mirror
         env:
           GH_TOKEN: ${{ secrets.PHP_MIRROR_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           test -n "$GH_TOKEN"
           gh auth setup-git
@@ -67,13 +98,15 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" != tag ]]; then bash php/scripts/split.sh HEAD "$mirror"; fi
           if [[ -n "${TAG:-}" ]]; then bash php/scripts/split.sh "$TAG" "$mirror"; fi
       - name: Create GitHub release
-        if: env.TAG != ''
+        if: needs.version.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          NOTES: ${{ needs.version.outputs.notes }}
         run: |
           if ! gh release view "$TAG" >/dev/null; then
-            if [[ -s "$RUNNER_TEMP/plan" ]]; then
-              jq -r .notes "$RUNNER_TEMP/plan" | gh release create "$TAG" --verify-tag --notes-file - --latest=false
+            if [[ -n "$NOTES" ]]; then
+              base64 -d <<< "$NOTES" | gh release create "$TAG" --verify-tag --notes-file - --latest=false
             else
               gh release create "$TAG" --verify-tag --generate-notes --latest=false
             fi
