@@ -29,9 +29,10 @@ jobs:
         || (github.event.workflow_run.conclusion == 'success'
           && github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-latest
+    environment: release
     timeout-minutes: 30
-    # Pushes the release commit to main with the job token, the way
-    # semantic-release does for TypeScript.
+    # Pushes the release commit to main with the release environment's deploy
+    # key, the only actor the main ruleset lets bypass pull requests.
     permissions:
       contents: write
       actions: write
@@ -43,6 +44,7 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
       - name: Install Rust
         run: |
           rustup toolchain install stable --profile minimal
