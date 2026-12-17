@@ -19,6 +19,6 @@
         "icanhazstring/composer-unused": "^0.9"
     },
     "autoload": {"psr-4": {"Udibo\\HttpError\\": "src/"}},
-    "config": {"policy": {"cooldown": {"period": "3 days"}}},
+    "config": {"policy": {"cooldown": {"period": "3 days", "ignore": ["symfony/error-handler", "symfony/http-foundation", "symfony/http-kernel", "symfony/mime", "symfony/psr-http-message-bridge", "symfony/routing", "symfony/security-core", "symfony/security-http", "symfony/serializer"]}}},
     "archive": {"exclude": ["/tests", "/scripts", "/composer.lock", "/phpstan.neon", "/phpunit.xml", "/.php-cs-fixer.php"]}
 }
