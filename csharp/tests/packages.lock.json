@@ -142,7 +142,7 @@
       "udibo.httperror.aspnetcore": {
         "type": "Project",
         "dependencies": {
-          "Udibo.HttpError": "[0.1.0, )"
+          "Udibo.HttpError": "[0.1.1, )"
         }
       }
     }
