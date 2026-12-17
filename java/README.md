@@ -3,11 +3,11 @@
 Errors that carry an HTTP status and serialize as
 [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) Problem Details. This is the
 Java package of [`udibo/http-error`](https://github.com/udibo/http-error); it
-passes the same shared vectors as the TypeScript, Rust and Go packages, so an
+passes the same shared vectors as every other language's package, so an
 error produces the same response in every language.
 
-Requires Java 21 or later. Not yet published to Maven Central; the coordinates
-will be:
+Requires Java 21 or later. Install it from
+[Maven Central](https://central.sonatype.com/artifact/com.udibo/udibo-http-error):
 
 ```kotlin
 // Gradle

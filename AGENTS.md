@@ -10,6 +10,9 @@ language. No language owns the root:
 | `go/` | The Go port (module `github.com/udibo/http-error/go`). `go/PORTING.md` holds its decisions and commands. |
 | `java/` | The Java port (Gradle). Read `java/AGENTS.md` before working there. |
 | `python/` | The Python port (`udibo-http-error`). Read `python/AGENTS.md` before working there. |
+| `csharp/` | The C# port (`Udibo.HttpError`, `Udibo.HttpError.AspNetCore`). Read `csharp/AGENTS.md` before working there. |
+| `php/` | The PHP port (`udibo/http-error`). Read `php/AGENTS.md` before working there. |
+| `ruby/` | The Ruby port (`udibo-http_error`). Read `ruby/AGENTS.md` before working there. |
 | `conformance/` | The Problem Details vectors every package passes. |
 
 - Run each language's commands from its own directory. Never run `pnpm` at the
