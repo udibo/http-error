@@ -24,4 +24,5 @@ explicit detail, instance, headers and extensions are public. Never copy
 untrusted problem data directly into your own responses. Bound the response
 body size and lifetime on the HTTP client before parsing it.
 
-See [the API map](EXPORTS.md) and [design notes](PORTING.md).
+See [the API map](https://github.com/udibo/http-error/blob/main/csharp/EXPORTS.md) and
+[design notes](https://github.com/udibo/http-error/blob/main/csharp/PORTING.md).
