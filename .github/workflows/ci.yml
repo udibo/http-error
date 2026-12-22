@@ -2,13 +2,12 @@ name: CI
 
 on:
   push:
-    paths: &typescript-paths
+    paths:
       - "typescript/**"
       - "conformance/**"
       - ".github/workflows/ci.yml"
       - ".github/codecov.yml"
   pull_request:
-    paths: *typescript-paths
 
 permissions:
   contents: read
@@ -22,8 +21,43 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # A pull request that changes nothing the TypeScript package reads skips every
+  # job below; skipped jobs still satisfy the required gate.
+  changes:
+    name: Detect TypeScript changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      typescript: ${{ steps.diff.outputs.typescript }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: List the changed paths
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "typescript=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$BASE"...HEAD)"
+          if grep -qE '^(typescript/|conformance/|\.github/)' <<< "$changed"; then
+            echo "typescript=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "typescript=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
     name: Test on Node ${{ matrix.node }} (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.typescript == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
@@ -69,6 +103,8 @@ jobs:
 
   package:
     name: Build and smoke-test the package on Node ${{ matrix.node }}
+    needs: changes
+    if: needs.changes.outputs.typescript == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -147,3 +183,24 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: pnpm exec semantic-release
+
+  # One check for branch protection: fails when any TypeScript job failed or was
+  # cancelled, and passes when they all passed or were skipped.
+  gate:
+    name: TypeScript CI
+    needs: [changes, test, package]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Fail when a TypeScript job failed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*) exit 1 ;;
+          esac

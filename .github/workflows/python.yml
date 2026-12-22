@@ -1,7 +1,6 @@
 name: Python CI
 on:
   pull_request:
-    paths: ['python/**', 'conformance/**', '.github/workflows/python.yml', '.github/workflows/python-release.yml']
   push:
     branches: [main]
     paths: ['python/**', 'conformance/**', '.github/workflows/python.yml', '.github/workflows/python-release.yml']
@@ -19,8 +18,43 @@ env:
   UV_LOCKED: '1'
   UV_PYTHON_DOWNLOADS: automatic
 jobs:
+  # A pull request that changes nothing the Python package reads skips every
+  # job below; skipped jobs still satisfy the required gate.
+  changes:
+    name: Detect Python changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      python: ${{ steps.diff.outputs.python }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: List the changed paths
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "python=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$BASE"...HEAD)"
+          if grep -qE '^(python/|conformance/|\.github/workflows/python(-release)?\.yml$)' <<< "$changed"; then
+            echo "python=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "python=false" >> "$GITHUB_OUTPUT"
+          fi
+
   check:
     name: Lint, types, audit and package
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -48,6 +82,8 @@ jobs:
 
   test:
     name: Test on Python ${{ matrix.python }} (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -69,3 +105,24 @@ jobs:
           enable-cache: false
       - name: Tests, doc tests and every conformance vector, with a 100% coverage floor
         run: uv run --python ${{ matrix.python }} pytest --cov
+
+  # One check for branch protection: fails when any Python job failed or was
+  # cancelled, and passes when they all passed or were skipped.
+  gate:
+    name: Python CI
+    needs: [changes, check, test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Fail when a Python job failed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*) exit 1 ;;
+          esac

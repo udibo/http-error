@@ -19,6 +19,10 @@ language. No language owns the root:
   repository root.
 - A behavior change goes into `conformance/` first, then into every package,
   so the languages keep producing the same Problem Details.
+- Each language's workflow ends in one `<Language> CI` job that the `main`
+  ruleset requires. Add a new job to that job's `needs`, and never put `paths`
+  on `pull_request`, since a required check that does not report blocks the
+  merge (`typescript/scripts/release-config.test.ts`).
 - Every package with dependencies refuses a release younger than three days.
   Do not lower that rule to take a fresh release.
 - Ask the owner through your tool's question prompt, with options and the
