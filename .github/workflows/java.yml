@@ -1,7 +1,6 @@
 name: Java CI
 on:
   pull_request:
-    paths: ['java/**', 'conformance/**', '.github/workflows/java.yml']
   push:
     branches: [main]
     paths: ['java/**', 'conformance/**', '.github/workflows/java.yml']
@@ -15,8 +14,43 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
+  # A pull request that changes nothing the Java package reads skips every
+  # job below; skipped jobs still satisfy the required gate.
+  changes:
+    name: Detect Java changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      java: ${{ steps.diff.outputs.java }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: List the changed paths
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "java=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$BASE"...HEAD)"
+          if grep -qE '^(java/|conformance/|\.github/workflows/java\.yml$)' <<< "$changed"; then
+            echo "java=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "java=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
     name: Test on JDK ${{ matrix.java }}
+    needs: changes
+    if: needs.changes.outputs.java == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -43,6 +77,8 @@ jobs:
           ./gradlew publishAllPublicationsToStagingRepository --no-configuration-cache
           ./gradlew -p consumer run
   supply-chain:
+    needs: changes
+    if: needs.changes.outputs.java == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -63,3 +99,24 @@ jobs:
           scan-args: |-
             --lockfile=gradle.lockfile:java/gradle.lockfile
             --lockfile=gradle.lockfile:java/buildscript-gradle.lockfile
+
+  # One check for branch protection: fails when any Java job failed or was
+  # cancelled, and passes when they all passed or were skipped.
+  gate:
+    name: Java CI
+    needs: [changes, test, supply-chain]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Fail when a Java job failed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*) exit 1 ;;
+          esac

@@ -14,7 +14,8 @@ interface Step {
 }
 type Permissions = Record<string, string> | "read-all" | "write-all";
 interface Job {
-  needs?: string[];
+  name?: string;
+  needs?: string | string[];
   if?: string;
   environment?: string | { name: string; url?: string };
   permissions?: Permissions;
@@ -22,7 +23,7 @@ interface Job {
   steps?: Step[];
 }
 interface Workflow {
-  on: Record<string, unknown>;
+  on: Record<string, unknown> & { pull_request?: object | null };
   permissions?: Permissions;
   jobs: Record<string, Job>;
 }
@@ -76,6 +77,38 @@ function compareVersions(a: string, b: string): number {
   }
   return 0;
 }
+
+const LANGUAGE_GATES = [
+  ["ci.yml", "TypeScript CI"],
+  ["csharp.yml", "C# CI"],
+  ["go.yml", "Go CI"],
+  ["java.yml", "Java CI"],
+  ["php.yml", "PHP CI"],
+  ["python.yml", "Python CI"],
+  ["ruby.yml", "Ruby CI"],
+  ["rust.yml", "Rust CI"],
+] as const;
+
+describe("language workflows", () => {
+  it.each(LANGUAGE_GATES)(
+    "%s ends in one %s check that reports on every pull request and waits for every job",
+    (file, name) => {
+      const { on, jobs } = workflows.find(
+        (candidate) => candidate.file === file,
+      )!.workflow;
+      expect(on).toHaveProperty("pull_request");
+      expect(on.pull_request ?? {}).not.toHaveProperty("paths");
+      expect(on.pull_request ?? {}).not.toHaveProperty("paths-ignore");
+      const { gate, ...rest } = jobs;
+      const checks = Object.entries(rest)
+        .filter(([, job]) => job.environment === undefined)
+        .map(([id]) => id);
+      expect(gate?.name).toBe(name);
+      expect(gate?.if).toBe("always()");
+      expect(new Set(gate?.needs)).toEqual(new Set(checks));
+    },
+  );
+});
 
 describe("release job", () => {
   it("runs in the release environment, which only main can deploy to", () => {
@@ -344,15 +377,36 @@ describe("the TypeScript package's place in the repository", () => {
       });
   });
 
-  it("runs CI for changes to the package, the conformance suite, or itself", () => {
-    const on = ci.workflow.on as Record<string, { paths?: string[] }>;
-    const expected = [
-      "typescript/**",
-      "conformance/**",
-      ".github/workflows/ci.yml",
+  it("runs CI on a push that changes the package, the conformance suite, or CI itself", () => {
+    expect(ci.workflow.on.push).toEqual({
+      paths: [
+        "typescript/**",
+        "conformance/**",
+        ".github/workflows/ci.yml",
+        ".github/codecov.yml",
+      ],
+    });
+  });
+
+  it("runs the TypeScript jobs on a pull request that changes the package, the conformance suite, or any workflow", () => {
+    const detect = ci.workflow.jobs.changes!.steps!.find((step) =>
+      step.run?.includes("grep -qE"),
+    )!.run!;
+    const pattern = new RegExp(/grep -qE '([^']+)'/.exec(detect)![1]!);
+    const paths = [
+      "typescript/src/index.ts",
+      "conformance/vectors.json",
+      ".github/workflows/ruby.yml",
       ".github/codecov.yml",
+      "ruby/typescript/x.rb",
+      "README.md",
     ];
-    expect(on.push?.paths).toEqual(expected);
-    expect(on.pull_request?.paths).toEqual(expected);
+    expect(paths.filter((path) => pattern.test(path))).toEqual(
+      paths.slice(0, 4),
+    );
+    for (const job of [ci.workflow.jobs.test!, ci.workflow.jobs.package!]) {
+      expect(job.needs).toBe("changes");
+      expect(job.if).toBe("needs.changes.outputs.typescript == 'true'");
+    }
   });
 });

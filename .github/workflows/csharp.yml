@@ -1,7 +1,6 @@
 name: C# CI
 on:
   pull_request:
-    paths: ['csharp/**', 'conformance/**', '.github/workflows/csharp*.yml']
   push:
     branches: [main]
     paths: ['csharp/**', 'conformance/**', '.github/workflows/csharp*.yml']
@@ -13,7 +12,42 @@ defaults:
     working-directory: csharp
     shell: bash
 jobs:
+  # A pull request that changes nothing the C# package reads skips every
+  # job below; skipped jobs still satisfy the required gate.
+  changes:
+    name: Detect C# changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      csharp: ${{ steps.diff.outputs.csharp }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: List the changed paths
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "csharp=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$BASE"...HEAD)"
+          if grep -qE '^(csharp/|conformance/|\.github/workflows/csharp[^/]*\.yml$)' <<< "$changed"; then
+            echo "csharp=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "csharp=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
+    needs: changes
+    if: needs.changes.outputs.csharp == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -53,3 +87,24 @@ jobs:
           flags: csharp
           directory: csharp/tests/bin/Release/net10.0/TestResults
           token: ${{ secrets.CODECOV_TOKEN }}
+
+  # One check for branch protection: fails when any C# job failed or was
+  # cancelled, and passes when they all passed or were skipped.
+  gate:
+    name: C# CI
+    needs: [changes, test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Fail when a C# job failed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*) exit 1 ;;
+          esac

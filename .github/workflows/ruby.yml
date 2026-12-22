@@ -1,7 +1,6 @@
 name: Ruby CI
 on:
   pull_request:
-    paths: ['ruby/**', 'conformance/**', '.github/workflows/ruby*.yml', '.github/codecov.yml']
   push:
     branches: [main]
     paths: ['ruby/**', 'conformance/**', '.github/workflows/ruby*.yml', '.github/codecov.yml']
@@ -15,7 +14,42 @@ env:
   COVERAGE_FLOOR: '98'
   BUNDLE_FROZEN: 'true'
 jobs:
+  # A pull request that changes nothing the Ruby package reads skips every
+  # job below; skipped jobs still satisfy the required gate.
+  changes:
+    name: Detect Ruby changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ruby: ${{ steps.diff.outputs.ruby }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: List the changed paths
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "ruby=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$BASE"...HEAD)"
+          if grep -qE '^(ruby/|conformance/|\.github/workflows/ruby[^/]*\.yml$|\.github/codecov\.yml$)' <<< "$changed"; then
+            echo "ruby=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ruby=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
+    needs: changes
+    if: needs.changes.outputs.ruby == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     continue-on-error: ${{ matrix.ruby == 'head' }}
@@ -48,3 +82,24 @@ jobs:
           files: ruby/coverage/coverage.json
           flags: ruby
           token: ${{ secrets.CODECOV_TOKEN }}
+
+  # One check for branch protection: fails when any Ruby job failed or was
+  # cancelled, and passes when they all passed or were skipped.
+  gate:
+    name: Ruby CI
+    needs: [changes, test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Fail when a Ruby job failed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*) exit 1 ;;
+          esac
