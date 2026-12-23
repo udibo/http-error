@@ -9,7 +9,9 @@
 - Never publish to PyPI or tag a release without an explicit request from the
   owner. Once asked, and with the version in `pyproject.toml` on `main`, run
   `gh workflow run tag-release.yml --ref main -f tag=python/vX.Y.Z`: it pushes
-  the tag with the deploy key and starts the publishing run. That run stays off
-  behind the `PYTHON_RELEASE_ENABLED` repository variable.
+  the tag with the deploy key and starts the publishing run, which stays off
+  behind the `PYTHON_RELEASE_ENABLED` repository variable. If publishing fails
+  after the tag exists, retry it with
+  `gh workflow run python-release.yml --ref python/vX.Y.Z`.
 - Record each Python-specific decision, with its reason, in `PORTING.md`, and
   map every TypeScript export in `EXPORTS.md`.

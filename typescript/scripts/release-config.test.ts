@@ -253,12 +253,39 @@ describe("every workflow", () => {
     },
   );
 
-  it("tags Go and Python releases only from main, when someone starts it", () => {
+  it("tags Go and Python releases only from main, once the version and its CI are checked", () => {
     const { on, jobs } = workflows.find(
       ({ file }) => file === "tag-release.yml",
     )!.workflow;
     expect(Object.keys(on)).toEqual(["workflow_dispatch"]);
-    expect(jobs.tag!.if).toBe("github.ref == 'refs/heads/main'");
+    const {
+      if: condition,
+      permissions,
+      env,
+      steps,
+    } = jobs.tag! as Job & {
+      env?: Record<string, string>;
+    };
+    expect(condition).toBe("github.ref == 'refs/heads/main'");
+    expect(permissions).toEqual({ contents: "read", actions: "write" });
+    expect(env?.TAG).toBe("${{ inputs.tag }}");
+    expect(steps!.map((step) => step.name ?? step.uses?.split("@")[0])).toEqual(
+      [
+        "actions/checkout",
+        "Check the tag names a new version of a package tagged here",
+        "Require the package's CI to have passed on what is tagged",
+        "Tag the release",
+        "Start the PyPI publishing run",
+      ],
+    );
+    const [, check, passed, tag, dispatch] = steps!;
+    expect(check!.run).toContain("^(go|python)/v");
+    expect(passed!.run).toContain("!= success ]");
+    expect(tag!.run).toBe('git push origin "$GITHUB_SHA:refs/tags/$TAG"');
+    expect(dispatch!.run).toContain(
+      'python-release.yml/dispatches" -f ref="$TAG"',
+    );
+    for (const step of steps!) expect(step.run ?? "").not.toContain("${{");
   });
 
   it("restricts RubyGems OIDC to owner-enabled successful main builds", () => {
