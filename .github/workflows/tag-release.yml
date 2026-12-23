@@ -1,0 +1,87 @@
+# Tags the newest commit on main as a Go or Python release, with the release
+# environment's deploy key. Start it by hand on main, and only when the owner
+# asks for the release:
+#
+#   gh workflow run tag-release.yml --ref main -f tag=go/v0.2.0
+#
+# The Go module proxy serves a go/vX.Y.Z tag as it is, so that tag is the
+# release. For python/vX.Y.Z, which has to match python/pyproject.toml, this
+# starts python-release.yml on the tag to publish it to PyPI. The other
+# languages tag their own releases.
+name: Tag a release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: go/vX.Y.Z or python/vX.Y.Z
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+jobs:
+  tag:
+    name: Tag main
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
+      - name: Check the tag names a new version of a package tagged here
+        run: |
+          if ! [[ "$TAG" =~ ^(go|python)/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::the tag must be go/vX.Y.Z or python/vX.Y.Z"
+            exit 1
+          fi
+          package="${TAG%%/*}"
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
+            echo "::error::$TAG already exists"
+            exit 1
+          fi
+          newest="$( { git tag --list "$package/v*"; echo "$TAG"; } | sort -V | tail -n 1)"
+          if [ "$newest" != "$TAG" ]; then
+            echo "::error::$TAG is not newer than $newest"
+            exit 1
+          fi
+          if [ "$package" = python ]; then
+            version="$(python3 -c 'import tomllib; print(tomllib.load(open("python/pyproject.toml", "rb"))["project"]["version"])')"
+            if [ "python/v$version" != "$TAG" ]; then
+              echo "::error::python/pyproject.toml says $version"
+              exit 1
+            fi
+          fi
+      # The newest commit is often another language's [skip ci] release commit,
+      # so this looks for the last run on main and refuses changes since it.
+      - name: Require the package's CI to have passed on what is tagged
+        run: |
+          package="${TAG%%/*}"
+          run="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$package.yml/runs" \
+            -f branch=main -f status=completed -f per_page=20 \
+            --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")][0] | "\(.conclusion) \(.head_sha)"')"
+          tested="${run#* }"
+          if [ "${run%% *}" != success ] || ! git merge-base --is-ancestor "$tested" "$GITHUB_SHA"; then
+            echo "::error::the last $package.yml run on main did not pass ($run); run it on main first"
+            exit 1
+          fi
+          if ! git diff --quiet "$tested" "$GITHUB_SHA" -- "$package" conformance; then
+            echo "::error::$package/ or conformance/ changed since the last $package.yml run on main"
+            exit 1
+          fi
+      - name: Tag the release
+        run: git push origin "$GITHUB_SHA:refs/tags/$TAG"
+      - name: Start the PyPI publishing run
+        if: startsWith(inputs.tag, 'python/')
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/python-release.yml/dispatches" -f ref="$TAG"

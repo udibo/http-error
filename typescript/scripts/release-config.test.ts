@@ -115,6 +115,17 @@ describe("release job", () => {
     expect(environmentName(release)).toBe("release");
   });
 
+  it("pushes the release commit over SSH with the deploy key that bypasses the main ruleset", () => {
+    const checkout = release.steps!.find((step) =>
+      step.uses?.startsWith("actions/checkout@"),
+    );
+    expect(checkout?.with?.["ssh-key"]).toBe("${{ secrets.DEPLOY_KEY }}");
+    const { repositoryUrl } = JSON.parse(
+      readFileSync(new URL("../.releaserc.json", import.meta.url), "utf8"),
+    ) as { repositoryUrl?: string };
+    expect(repositoryUrl).toBe("git@github.com:udibo/http-error.git");
+  });
+
   it("waits for the test and package jobs", () => {
     expect(release.needs).toEqual(["test", "package"]);
   });
@@ -191,6 +202,7 @@ describe("every workflow", () => {
       "ruby-release.yml: release",
       "rust-release.yml: version",
       "rust-release.yml: release",
+      "tag-release.yml: tag",
     ]);
   });
 
@@ -207,6 +219,73 @@ describe("every workflow", () => {
       "ruby-release.yml: release",
       "rust-release.yml: release",
     ]);
+  });
+
+  it.each([
+    ["java-release.yml", "version"],
+    ["php-release.yml", "version"],
+    ["tag-release.yml", "tag"],
+  ])(
+    "%s creates its release tag with the deploy key, like the release commit",
+    (file, name) => {
+      const job = workflows.find((candidate) => candidate.file === file)!
+        .workflow.jobs[name]!;
+      const checkout = job.steps!.find((step) =>
+        step.uses?.startsWith("actions/checkout@"),
+      );
+      expect(checkout?.with?.["ssh-key"]).toBe("${{ secrets.DEPLOY_KEY }}");
+      const scripts = job.steps!.map((step) => step.run ?? "").join("\n");
+      expect(scripts).toMatch(/git push .*origin .*refs\/tags\//);
+      expect(scripts).not.toContain("/git/refs");
+    },
+  );
+
+  it.each([
+    ["java-release.yml", ["workflow_dispatch", "workflow_run"]],
+    ["python-release.yml", ["workflow_dispatch"]],
+  ])(
+    "%s publishes only from a dispatched run, so a pushed tag starts no second one",
+    (file, triggers) => {
+      const { on } = workflows.find(
+        (candidate) => candidate.file === file,
+      )!.workflow;
+      expect(new Set(Object.keys(on))).toEqual(new Set(triggers));
+    },
+  );
+
+  it("tags Go and Python releases only from main, once the version and its CI are checked", () => {
+    const { on, jobs } = workflows.find(
+      ({ file }) => file === "tag-release.yml",
+    )!.workflow;
+    expect(Object.keys(on)).toEqual(["workflow_dispatch"]);
+    const {
+      if: condition,
+      permissions,
+      env,
+      steps,
+    } = jobs.tag! as Job & {
+      env?: Record<string, string>;
+    };
+    expect(condition).toBe("github.ref == 'refs/heads/main'");
+    expect(permissions).toEqual({ contents: "read", actions: "write" });
+    expect(env?.TAG).toBe("${{ inputs.tag }}");
+    expect(steps!.map((step) => step.name ?? step.uses?.split("@")[0])).toEqual(
+      [
+        "actions/checkout",
+        "Check the tag names a new version of a package tagged here",
+        "Require the package's CI to have passed on what is tagged",
+        "Tag the release",
+        "Start the PyPI publishing run",
+      ],
+    );
+    const [, check, passed, tag, dispatch] = steps!;
+    expect(check!.run).toContain("^(go|python)/v");
+    expect(passed!.run).toContain("!= success ]");
+    expect(tag!.run).toBe('git push origin "$GITHUB_SHA:refs/tags/$TAG"');
+    expect(dispatch!.run).toContain(
+      'python-release.yml/dispatches" -f ref="$TAG"',
+    );
+    for (const step of steps!) expect(step.run ?? "").not.toContain("${{");
   });
 
   it("restricts RubyGems OIDC to owner-enabled successful main builds", () => {

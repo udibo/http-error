@@ -33,8 +33,8 @@ depends on these:
 
 1. **The `release` environment.** The release job runs in the GitHub
    environment `release`, whose deployment branches are limited to `main`, so
-   GitHub starts the job only for a run on `main`. It needs no secrets and no
-   required reviewers. Create it, with its branch limit, before the workflow
+   GitHub starts the job only for a run on `main`. Its one secret is
+   `DEPLOY_KEY` (below), and it needs no required reviewers. Create it, with its branch limit, before the workflow
    names it: GitHub creates a missing environment on first use, without
    protection rules.
 2. **npm trusted publishing.** On npmjs.com, `@udibo/http-error`, Settings,
@@ -52,7 +52,7 @@ depends on these:
 3. **JSR.** The `@udibo/http-error` package in JSR's `@udibo` scope is linked to
    the GitHub repository `udibo/http-error`. The release job publishes with
    GitHub OIDC; no JSR token is stored. JSR trusts the repository, not a
-   workflow, branch, or environment, so no job other than the release job may
+   workflow, branch, or environment, so no job other than a release job may
    request `id-token: write`. The tests below keep that true of the workflows on
    `main`; they cannot constrain a workflow pushed on another branch, so JSR
    publish rights extend to everyone with write access to the repository.
@@ -67,9 +67,9 @@ require two-factor authentication and disallow tokens. Releases authenticate
 with the job's OIDC token only.
 
 `scripts/release-config.test.ts` checks the workflow side of this: the release
-job runs only for a push to `main`, in the `release` environment, and no other
-job in any workflow runs in an environment; it alone can mint an OIDC token,
-including through `write-all`; no workflow runs on `pull_request_target`; no
+job runs only for a push to `main`, in the `release` environment, and only the
+listed release jobs of any language run in an environment or can mint an OIDC
+token, including through `write-all`; no workflow runs on `pull_request_target`; no
 workflow names `NPM_TOKEN`, `NODE_AUTH_TOKEN`, or a registry URL for
 `actions/setup-node` (which would write an `.npmrc` that `@semantic-release/npm`
 reads instead of exchanging the OIDC token); the release job restores no cache;
@@ -82,12 +82,14 @@ runs for, before it decides whether a release is due. While releases are
 enabled, a missing, misconfigured, or expired trusted publisher turns the
 release job red on every such push, before anything is published.
 
-The release job pushes the release commit and tag with the job's
-`GITHUB_TOKEN`, which works because `main` has no ruleset requiring pull
-requests. If `main` gains one, the release commit needs a bypass: generate an
-SSH deploy key with write access, store the private half as a secret of the
-`release` environment, list deploy keys as a bypass actor, and pass the secret
-to `actions/checkout` as `ssh-key`.
+The release job pushes the release commit and tag over SSH with `DEPLOY_KEY`, a
+deploy key with write access whose private half is a secret of the `release`
+environment. `main`'s ruleset requires a pull request and lets only deploy keys
+bypass it, so keep this key the repository's only one with write access.
+`.releaserc.json` sets the SSH `repositoryUrl`: the https URL in `package.json`
+would push with the job's `GITHUB_TOKEN`, which the ruleset refuses. The other
+languages' release jobs, and `tag-release.yml`, which tags Go and Python
+releases, use the same key.
 
 ## Validate locally
 
