@@ -29,6 +29,8 @@ import java.util.stream.Collectors;
  */
 public final class ReleaseAge {
   static final Duration MINIMUM_AGE = Duration.ofDays(3);
+  static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(20);
+  static final int ATTEMPTS = 5;
   static final List<String> REPOSITORIES =
       List.of("https://repo.maven.apache.org/maven2/", "https://plugins.gradle.org/m2/");
 
@@ -46,7 +48,11 @@ public final class ReleaseAge {
       }
     }
     Set<String> exempt = exemptions(dir.resolve("release-age-exemptions.txt"));
-    HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
+    HttpClient client =
+        HttpClient.newBuilder()
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .connectTimeout(REQUEST_TIMEOUT)
+            .build();
     Instant cutoff = Instant.now().minus(MINIMUM_AGE);
     List<String> problems = new ArrayList<>();
     for (String coordinate : coordinates) {
@@ -92,28 +98,37 @@ public final class ReleaseAge {
             + parts[2]
             + ".pom";
     for (String repository : REPOSITORIES) {
-      for (int attempt = 0; attempt < 5; attempt++) {
-        HttpResponse<Void> response =
-            client.send(
-                HttpRequest.newBuilder(URI.create(repository + path))
-                    .method("HEAD", HttpRequest.BodyPublishers.noBody())
-                    .build(),
-                HttpResponse.BodyHandlers.discarding());
-        if (response.statusCode() == 429 || response.statusCode() >= 500) {
-          Thread.sleep(2000L << attempt);
-          continue;
-        }
-        if (response.statusCode() == 200) {
-          Optional<String> modified = response.headers().firstValue("last-modified");
-          if (modified.isPresent()) {
-            return Optional.of(
-                ZonedDateTime.parse(modified.get(), DateTimeFormatter.RFC_1123_DATE_TIME)
-                    .toInstant());
-          }
-        }
-        break;
+      HttpResponse<Void> response = head(client, URI.create(repository + path));
+      Optional<String> modified = response.headers().firstValue("last-modified");
+      if (response.statusCode() == 200 && modified.isPresent()) {
+        return Optional.of(
+            ZonedDateTime.parse(modified.get(), DateTimeFormatter.RFC_1123_DATE_TIME).toInstant());
       }
     }
     return Optional.empty();
+  }
+
+  static HttpResponse<Void> head(HttpClient client, URI uri) throws Exception {
+    HttpRequest request =
+        HttpRequest.newBuilder(uri)
+            .timeout(REQUEST_TIMEOUT)
+            .method("HEAD", HttpRequest.BodyPublishers.noBody())
+            .build();
+    String failure = "";
+    for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
+      if (attempt > 0) {
+        Thread.sleep(2000L << attempt);
+      }
+      try {
+        HttpResponse<Void> response = client.send(request, HttpResponse.BodyHandlers.discarding());
+        if (response.statusCode() != 429 && response.statusCode() < 500) {
+          return response;
+        }
+        failure = "status " + response.statusCode();
+      } catch (IOException e) {
+        failure = e.toString();
+      }
+    }
+    throw new IOException(uri + " failed " + ATTEMPTS + " times, last with " + failure);
   }
 }
