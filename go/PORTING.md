@@ -12,3 +12,5 @@ It uses the standard library and supports Go 1.26 and later.
 | `FromResponse` and `Write` | The HTTP client owns the response body and request context. The server writes to its ordinary response writer. Applications can inspect the JSON alone with `json.Marshal`. |
 
 Run `go test -race ./...` and `go vet ./...` from this directory. The vector tests read the repository's shared fixtures directly.
+
+A release is a `go/vX.Y.Z` tag, which the Go module proxy serves as it is. Tag one only when the owner asks, with `gh workflow run tag-release.yml --ref main -f tag=go/vX.Y.Z`. It tags the newest commit on `main` with the deploy key, once Go CI has passed on it.

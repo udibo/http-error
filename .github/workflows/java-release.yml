@@ -5,11 +5,11 @@
 # snippets, adds a changelog section, commits that to main, tags it and
 # creates the GitHub release. A version already bumped by hand (its changelog
 # section written in a pull request) is tagged as it is; so is the first
-# release. A tag made with GITHUB_TOKEN starts no workflow, so the planning run
-# starts this workflow again by workflow_dispatch on the tag, and that run
-# builds, signs and uploads the bundle to the Central Publisher Portal, which
-# publishes it to Maven Central. Pushing a java/v* tag by hand also publishes
-# it.
+# release. A pushed tag publishes nothing by itself: the planning run starts
+# this workflow again by workflow_dispatch on the tag, and that run builds,
+# signs and uploads the bundle to the Central Publisher Portal, which publishes
+# it to Maven Central. The tag is pushed with the release environment's deploy
+# key, like the release commit.
 #
 # Everything stays off until the repository variable JAVA_RELEASE_ENABLED is
 # "true". Never enable it without an explicit request from the owner. The
@@ -27,8 +27,6 @@ on:
   # On main it plans a release; on a java/vX.Y.Z tag it builds and publishes
   # that tag.
   workflow_dispatch:
-  push:
-    tags: ['java/v*']
 permissions:
   contents: read
 concurrency:
@@ -114,7 +112,7 @@ jobs:
           TAG: ${{ steps.plan.outputs.tag }}
           SHA: ${{ steps.commit.outputs.sha }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" > /dev/null
+          git push origin "$SHA:refs/tags/$TAG"
           gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f name="Java ${TAG#java/}" \
             -F body=@"$RUNNER_TEMP/notes.md" -f make_latest=false > /dev/null
       # A tag whose publishing run failed or was cancelled has no Maven Central
@@ -148,7 +146,7 @@ jobs:
     if: >-
       vars.JAVA_RELEASE_ENABLED == 'true'
       && github.ref_type == 'tag'
-      && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+      && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:

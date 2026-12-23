@@ -1,12 +1,11 @@
 # Publishes udibo-http-error to PyPI through Trusted Publishing, with
-# attestations, when a python/vX.Y.Z tag is pushed. It stays off until the
+# attestations, from a run started on a python/vX.Y.Z tag. "Tag a release"
+# (tag-release.yml) pushes that tag and starts the run. It stays off until the
 # owner has created the PyPI project's Trusted Publisher for this workflow and
 # the `pypi` environment, and sets the repository variable
 # PYTHON_RELEASE_ENABLED to "true".
 name: Python release
 on:
-  push:
-    tags: ['python/v*']
   workflow_dispatch:
 permissions:
   contents: read
