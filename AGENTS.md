@@ -32,6 +32,12 @@ language. No language owns the root:
   changed, something dropped or moved, a choice between reasonable options) in
   its own question prompt, with enough before-and-after context to decide
   without opening the PR, then ask separately whether to merge.
+- A PR's title becomes its squash commit, and its type releases every language
+  whose published files the PR changes. When a language's users would see no
+  difference (tests, a rename, a named constant), put that language's part in
+  its own PR titled `refactor:` or `test:`. Title an update to a library only
+  tests, docs or examples use `test:`, never with the `deps` scope, which
+  releases.
 - Follow Conventional Commits. Do not publish by hand, push a release tag,
   enable a release workflow or change repository visibility without an explicit
   request from the owner.
