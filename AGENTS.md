@@ -21,10 +21,11 @@ language. No language owns the root:
   so the languages keep producing the same Problem Details.
 - Add a test only when a plausible mistake in this package's code would fail it
   and no other test: every port replays the `conformance/` vectors, so a unit
-  test that repeats a vector costs time and catches nothing. Do not test the
-  language, a dependency or what the type checker proves, retype a table from
-  the source as the expected value, or check that something removed is still
-  gone.
+  test that repeats a vector costs time and catches nothing. Vectors compare
+  parsed JSON, so member order and converting a caller's own types still need a
+  unit test. Do not test the language, a dependency or what the type checker
+  proves, retype a table from the source as the expected value, or check that
+  something removed is still gone.
 - Each language's workflow ends in one `<Language> CI` job that the `main`
   ruleset requires. Add a new job to that job's `needs`, and never put `paths`
   on `pull_request`, since a required check that does not report blocks the

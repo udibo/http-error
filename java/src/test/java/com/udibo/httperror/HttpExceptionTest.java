@@ -143,6 +143,10 @@ class HttpExceptionTest {
 
   @Test
   void keepsNumbersExactAndTypesIntact() {
+    Map<String, Object> nested = new LinkedHashMap<>();
+    nested.put("mango", 1);
+    nested.put("zebra", 2);
+    nested.put("apple", 3);
     HttpException e =
         HttpException.builder()
             .status(400)
@@ -155,7 +159,9 @@ class HttpExceptionTest {
             .extension("decimal", new BigDecimal("0.10"))
             .extension("double", 0.5)
             .extension("float", 1.5f)
-            .extension("array", new Object[] {"a", null, false})
+            .extension("array", new Object[] {"a", null, false, 1})
+            .extension("list", List.of(1, 2))
+            .extension("nested", nested)
             .extensionJson("raw", "{\"n\":12345678901234567890123,\"f\":1.0e-3}")
             .build();
     assertEquals(
@@ -163,7 +169,8 @@ class HttpExceptionTest {
             + " request due to a client error.\",\"int\":7,\"short\":2,\"byte\":1,"
             + "\"long\":9007199254740991,\"small\":10,"
             + "\"big\":123456789012345678901234567890,\"decimal\":0.10,\"double\":0.5,"
-            + "\"float\":1.5,\"array\":[\"a\",null,false],"
+            + "\"float\":1.5,\"array\":[\"a\",null,false,1],\"list\":[1,2],"
+            + "\"nested\":{\"mango\":1,\"zebra\":2,\"apple\":3},"
             + "\"raw\":{\"n\":12345678901234567890123,\"f\":0.0010}}",
         e.toJson());
     assertEquals(10L, e.extensions().get("small"));

@@ -18,7 +18,6 @@ from udibo.http_error import (
     HttpError,
     NotIJsonError,
     default_detail,
-    default_title,
 )
 
 
@@ -357,10 +356,6 @@ async def test_send_asgi() -> None:
         ],
     }
     assert body == {"type": "http.response.body", "body": error.to_bytes()}
-
-
-def test_default_tables() -> None:
-    assert default_title(404) == "Not Found"
 
 
 json_values = st.recursive(
