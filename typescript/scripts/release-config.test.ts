@@ -126,12 +126,21 @@ describe("language workflows", () => {
       expect(
         cancelsOffMain.some(
           ([group, cancel]) =>
-            concurrency?.group.endsWith(group) &&
+            concurrency?.group.endsWith(`-${group}`) &&
             concurrency["cancel-in-progress"] === cancel,
         ),
       ).toBe(true);
     },
   );
+
+  it("gives each workflow a concurrency group of its own, so none cancels another's run", () => {
+    const groups = LANGUAGE_GATES.map(([file]) =>
+      workflows
+        .find((candidate) => candidate.file === file)!
+        .workflow.concurrency?.group.replace("${{ github.workflow }}", file),
+    );
+    expect(new Set(groups).size).toBe(LANGUAGE_GATES.length);
+  });
 });
 
 describe("release job", () => {
