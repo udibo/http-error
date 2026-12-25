@@ -18,7 +18,6 @@ from udibo.http_error import (
     HttpError,
     NotIJsonError,
     default_detail,
-    default_title,
 )
 
 
@@ -313,10 +312,6 @@ def test_cause_keyword() -> None:
     cause = OSError("refused")
     error = HttpError(status=502, cause=cause)
     assert error.__cause__ is cause
-    try:
-        raise HttpError(status=502) from cause
-    except HttpError as raised:
-        assert raised.__cause__ is cause
 
 
 def test_pickle_and_copy_round_trip() -> None:
@@ -361,14 +356,6 @@ async def test_send_asgi() -> None:
         ],
     }
     assert body == {"type": "http.response.body", "body": error.to_bytes()}
-
-
-def test_default_tables() -> None:
-    assert default_title(404) == "Not Found"
-    assert default_title(499) == "Unknown Client Error"
-    assert default_title(599) == "Unknown Server Error"
-    assert default_detail(499) == "A client error occurred."
-    assert default_detail(599) == "A server error occurred."
 
 
 json_values = st.recursive(

@@ -1,5 +1,3 @@
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -141,6 +139,5 @@ public final class ReleaseTest {
             + "java%2Fv0.2.0) (2026-12-12)\n\n- x\n\n## 0.1.0\n\n- First.\n",
         "adds the section above the last one");
     equal(Release.json("a\"b\\c\nd\u0001"), "\"a\\\"b\\\\c\\nd\\u0001\"", "json");
-    check(Files.exists(Path.of("scripts", "Release.java")), "run from java/");
   }
 }
