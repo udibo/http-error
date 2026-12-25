@@ -25,6 +25,7 @@ interface Job {
 interface Workflow {
   on: Record<string, unknown> & { pull_request?: object | null };
   permissions?: Permissions;
+  concurrency?: { group: string; "cancel-in-progress": boolean | string };
   jobs: Record<string, Job>;
 }
 
@@ -106,6 +107,29 @@ describe("language workflows", () => {
       expect(gate?.name).toBe(name);
       expect(gate?.if).toBe("always()");
       expect(new Set(gate?.needs)).toEqual(new Set(checks));
+    },
+  );
+
+  it.each(LANGUAGE_GATES)(
+    "%s cancels the run a newer push to a pull request replaces, and never one on main",
+    (file) => {
+      const { concurrency } = workflows.find(
+        (candidate) => candidate.file === file,
+      )!.workflow;
+      const cancelsOffMain = [
+        ["${{ github.ref }}", "${{ github.ref != 'refs/heads/main' }}"],
+        [
+          "${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}",
+          true,
+        ],
+      ] as const;
+      expect(
+        cancelsOffMain.some(
+          ([group, cancel]) =>
+            concurrency?.group.endsWith(group) &&
+            concurrency["cancel-in-progress"] === cancel,
+        ),
+      ).toBe(true);
     },
   );
 });
