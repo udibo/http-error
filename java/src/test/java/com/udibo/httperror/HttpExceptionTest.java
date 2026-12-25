@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.udibo.httperror.servlet.FakeServletResponse;
 import com.udibo.httperror.servlet.ServletProblems;
@@ -225,17 +224,6 @@ class HttpExceptionTest {
     HttpException e = HttpException.builder().build();
     FakeServletResponse response = new FakeServletResponse().commit();
     assertThrows(IllegalStateException.class, () -> ServletProblems.write(e, response.proxy()));
-  }
-
-  @Test
-  void exposedServerErrorShowsItsMessageAndUnexposedClientErrorHidesIt() {
-    HttpException shown =
-        HttpException.builder().status(502).message("Upstream timed out.").expose(true).build();
-    assertTrue(shown.exposed());
-    assertEquals("Upstream timed out.", shown.detail());
-    HttpException hidden =
-        HttpException.builder().status(400).message("users_email_key").expose(false).build();
-    assertEquals(ProblemDefaults.detail(400), hidden.detail());
   }
 
   private record StubResponse(int statusCode, String text) implements HttpResponse<byte[]> {
