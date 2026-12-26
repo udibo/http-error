@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   # The release environment holds DEPLOY_KEY, the only actor the main ruleset
-  # lets push the release commit; php-release holds only the mirror token.
+  # lets push the release commit; php-release holds the mirror's deploy key.
   version:
     if: >-
       vars.PHP_RELEASE_ENABLED == 'true' &&
@@ -89,12 +89,18 @@ jobs:
           persist-credentials: false
       - name: Update the read-only Composer mirror
         env:
-          GH_TOKEN: ${{ secrets.PHP_MIRROR_TOKEN }}
+          MIRROR_KEY: ${{ secrets.PHP_MIRROR_KEY }}
           TAG: ${{ needs.version.outputs.tag }}
         run: |
-          test -n "$GH_TOKEN"
-          gh auth setup-git
-          mirror=https://github.com/udibo/http-error-php.git
+          test -n "$MIRROR_KEY" || { echo "::error::the mirror has no deploy key"; exit 1; }
+          umask 077
+          ssh="$RUNNER_TEMP/mirror-ssh"
+          mkdir -p "$ssh"
+          trap 'rm -rf "$ssh"' EXIT
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$ssh/known_hosts"
+          printf '%s\n' "$MIRROR_KEY" > "$ssh/key"
+          export GIT_SSH_COMMAND="ssh -i $ssh/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$ssh/known_hosts"
+          mirror=git@github.com:udibo/http-error-php.git
           if [[ "$GITHUB_REF_TYPE" != tag ]]; then bash php/scripts/split.sh HEAD "$mirror"; fi
           if [[ -n "${TAG:-}" ]]; then bash php/scripts/split.sh "$TAG" "$mirror"; fi
       - name: Create GitHub release
