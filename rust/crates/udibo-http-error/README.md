@@ -7,7 +7,7 @@ both pass the shared [conformance vectors](https://github.com/udibo/http-error/t
 
 ```toml
 [dependencies]
-udibo-http-error = { version = "0.1", features = ["axum"] }
+udibo-http-error = "0.1"
 ```
 
 ## Errors
@@ -15,21 +15,23 @@ udibo-http-error = { version = "0.1", features = ["axum"] }
 ```rust
 use udibo_http_error::HttpError;
 
-// A 404 whose message the client sees as the detail.
-let missing = HttpError::not_found("No such user.");
+fn main() -> Result<(), udibo_http_error::InvalidStatus> {
+    // A 404 whose message the client sees as the detail.
+    let missing = HttpError::not_found("No such user.");
+    assert_eq!(missing.detail(), "No such user.");
 
-// Every member, through the builder.
-let limited = HttpError::builder()
-    .status(429)
-    .detail("Try again in 30 seconds.")
-    .problem_type("https://example.com/errors/rate-limited")
-    .extension("limit", 10)
-    .build()?;
+    let limited = HttpError::builder()
+        .status(429)
+        .detail("Try again in 30 seconds.")
+        .problem_type("https://example.com/errors/rate-limited")
+        .extension("limit", 10)
+        .build()?;
+    assert_eq!(limited.detail(), "Try again in 30 seconds.");
 
-// An unexpected failure: an unexposed 500 whose message stays in your logs.
-let failed = HttpError::from_error(std::io::Error::other("disk full"));
-assert_eq!(failed.detail(), "The server encountered an unexpected condition.");
-# Ok::<(), udibo_http_error::InvalidStatus>(())
+    let failed = HttpError::from_error(std::io::Error::other("disk full"));
+    assert_eq!(failed.detail(), "The server encountered an unexpected condition.");
+    Ok(())
+}
 ```
 
 | Member | Default |
@@ -49,6 +51,7 @@ counter as a decimal string, since the TypeScript package reads JSON numbers as
 
 ## Responses
 
+For an axum application, run `cargo add udibo-http-error --features axum`.
 With the `axum` feature, `HttpError` implements `IntoResponse`, so a handler
 can return `Result<T, HttpError>`:
 
