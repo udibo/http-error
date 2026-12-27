@@ -4,6 +4,17 @@ from datetime import UTC, datetime
 
 
 class Planner(unittest.TestCase):
+    def test_archive_rules_alone_trigger_a_patch(self):
+        last = (0, 1, 0)
+        change = Commit(
+            "248264a",
+            "perf(php): exclude development files from Composer archives",
+            ("php/.gitattributes",),
+        )
+        release = plan(last, last, [change], "")
+        self.assertIsNotNone(release)
+        self.assertEqual(release.version, (0, 1, 1))
+
     def test_versions(self):
         last = (0, 1, 0)
         for subject, version in [
