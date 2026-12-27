@@ -2,7 +2,7 @@
     "name": "udibo/http-error",
     "description": "HTTP exceptions and RFC 9457 Problem Details for PSR-7",
     "license": "MIT",
-    "extra": {"release-version": "0.1.0"},
+    "extra": {"release-version": "0.1.1"},
     "require": {
         "php": "^8.3",
         "php-64bit": "^8.3",

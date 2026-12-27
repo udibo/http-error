@@ -58,6 +58,7 @@ def parse_version(value: str) -> Version | None:
 def shipped(path: str) -> bool:
     """Whether a repository-root path changes what an installer of udibo/http-error gets."""
     return path.startswith("php/src/") or path in {
+        "php/.gitattributes",
         "php/composer.json",
         "php/README.md",
         "php/LICENSE",
