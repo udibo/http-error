@@ -5,11 +5,11 @@ The package uses PSR-7 messages and PSR-17 factories. Bring the implementation
 your application already uses. The example uses Nyholm PSR-7.
 
 Run `composer require udibo/http-error nyholm/psr7` for this example.
-Save the file beside `composer.json` and run it with PHP.
+Run it with PHP from the directory containing `composer.json`.
 
 ```php
 <?php
-require __DIR__ . '/vendor/autoload.php';
+require 'vendor/autoload.php';
 
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Udibo\HttpError\HttpError;
