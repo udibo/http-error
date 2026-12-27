@@ -5,7 +5,9 @@ The package uses PSR-7 messages and PSR-17 factories. Bring the implementation
 your application already uses. The example uses Nyholm PSR-7.
 
 Run `composer require udibo/http-error nyholm/psr7` for this example.
-Run it with PHP from the directory containing `composer.json`.
+Save the code as `example.php` beside `composer.json`. Run
+`php -d zend.assertions=1 example.php` to enable both checks. A successful
+run prints `422 Enter a valid email address.`.
 
 ```php
 <?php
@@ -22,7 +24,9 @@ $error = new HttpError(
 );
 $response = $error->toResponse($factory, $factory);
 assert($response->getStatusCode() === 422);
-assert(HttpError::fromResponse($response)->detail === $error->detail);
+$problem = HttpError::fromResponse($response);
+assert($problem->detail === $error->detail);
+echo $response->getStatusCode(), ' ', $problem->detail, PHP_EOL;
 ```
 
 Throw an error and catch it at your HTTP boundary. Explicit detail, title,
