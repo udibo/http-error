@@ -3,14 +3,17 @@
 The package is published to [npm](https://www.npmjs.com/package/@udibo/http-error)
 and [JSR](https://jsr.io/@udibo/http-error) from one semantic-release run on
 every push to `main` whose [Conventional Commits](https://www.conventionalcommits.org)
-call for a release (`feat` is a minor release, `fix`, `perf`, and `chore(deps)`
-are patch releases). While the version is 0.x, breaking changes also release a
-minor version, so a `BREAKING CHANGE` footer never produces 1.0.0 on its own.
+call for a release. A `!` after the type or scope, or a `BREAKING CHANGE`
+footer, selects a major release. Otherwise `feat` selects a minor release
+and `fix`, `perf` and `chore(deps)` select patch releases.
+
+Keep the major rule off `main` until the approved 1.0 release window. The
+first qualifying breaking commit after a 0.x tag will select 1.0.0. Changing
+only the release rules does not count as a published package change.
 
 The package lives in the repository's `typescript/` directory, and every
-command below runs from there. Releases are still tagged with the bare version
-(`0.12.1`); a language prefix waits until a second package releases from this
-repository, matching `udibo/oauth2`. Only commits that change a file the npm or JSR package
+command below runs from there. Releases use bare version tags (for example,
+`0.12.1`). Only commits that change a file the npm or JSR package
 publishes count toward a release: the non-test files in `src/`, `README.md`,
 `LICENSE`, `package.json`, `jsr.json` and the two `tsconfig` files that shape
 the build (`paths` in `.releaserc.json`). `scripts/release-paths.ts` filters the

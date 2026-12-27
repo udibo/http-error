@@ -1,5 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -10,6 +16,7 @@ import {
   commitsTouching,
   generateNotes,
   type ReleaseContext,
+  type ReleasePathsConfig,
   verifyRelease,
 } from "./release-paths.ts";
 
@@ -132,6 +139,23 @@ describe("analyzeCommits", () => {
     expect(await analyzeCommits(config, context("rust", "vectors"))).toBe(
       "minor",
     );
+  });
+});
+
+describe("the package's release rules", () => {
+  const { plugins } = JSON.parse(
+    readFileSync(new URL("../.releaserc.json", import.meta.url), "utf8"),
+  ) as { plugins: [[string, ReleasePathsConfig], ...unknown[]] };
+
+  it.each([
+    ["fix!: change the constructor", "major"],
+    ["feat: revise error fields\n\nBREAKING CHANGE: use detail", "major"],
+    ["feat: add a status", "minor"],
+    ["fix: correct the title", "patch"],
+  ])("classifies %s as %s", async (message, expected) => {
+    const release = context("source");
+    release.commits[0]!.message = message;
+    expect(await analyzeCommits(plugins[0][1], release)).toBe(expected);
   });
 });
 
