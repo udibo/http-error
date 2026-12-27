@@ -462,6 +462,8 @@
           "metadata": {
             "enabled": false,
             "count": 0,
+            "min": -9007199254740991,
+            "max": 9007199254740991,
             "note": null
           },
           "recordId": "9007199254740993"
@@ -486,6 +488,8 @@
           "metadata": {
             "enabled": false,
             "count": 0,
+            "min": -9007199254740991,
+            "max": 9007199254740991,
             "note": null
           },
           "recordId": "9007199254740993"
@@ -858,7 +862,7 @@
       "name": "retains the nonempty string zero and nested JSON kinds",
       "input": {
         "status": 400,
-        "body": "{\"title\":\"0\",\"detail\":\"0\",\"context\":{},\"tags\":[],\"labels\":{\"0\":\"first\",\"1\":\"second\"},\"metadata\":{\"enabled\":false,\"count\":0,\"note\":null},\"recordId\":\"9007199254740993\"}"
+        "body": "{\"title\":\"0\",\"detail\":\"0\",\"context\":{},\"tags\":[],\"labels\":{\"0\":\"first\",\"1\":\"second\"},\"metadata\":{\"enabled\":false,\"count\":0,\"min\":-9007199254740991,\"max\":9007199254740991,\"note\":null},\"recordId\":\"9007199254740993\"}"
       },
       "expected": {
         "status": 400,
@@ -875,6 +879,8 @@
           "metadata": {
             "enabled": false,
             "count": 0,
+            "min": -9007199254740991,
+            "max": 9007199254740991,
             "note": null
           },
           "recordId": "9007199254740993"
