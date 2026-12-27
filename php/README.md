@@ -4,11 +4,13 @@ Build RFC 9457 Problem Details with PHP 8.3 or later on a 64-bit platform.
 The package uses PSR-7 messages and PSR-17 factories. Bring the implementation
 your application already uses. The example uses Nyholm PSR-7.
 
-The first release is pending. After publication install
-`composer require udibo/http-error nyholm/psr7`.
+Run `composer require udibo/http-error nyholm/psr7` for this example.
+Save the file beside `composer.json` and run it with PHP.
 
 ```php
 <?php
+require __DIR__ . '/vendor/autoload.php';
+
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Udibo\HttpError\HttpError;
 

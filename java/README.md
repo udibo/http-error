@@ -26,10 +26,14 @@ implementation("com.udibo:udibo-http-error:0.1.0")
 ## Use
 
 ```java
-throw HttpException.builder()
-    .status(404)
-    .message("No such user.")
-    .build();
+import com.udibo.httperror.HttpException;
+
+class Example {
+  public static void main(String[] args) {
+    var error = HttpException.builder().status(404).message("No such user.").build();
+    System.out.println(error.toJson());
+  }
+}
 // {"status":404,"title":"Not Found","detail":"No such user."}
 ```
 
