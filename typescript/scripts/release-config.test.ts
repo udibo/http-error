@@ -368,6 +368,15 @@ describe("every workflow", () => {
       /^vars\.PHP_RELEASE_ENABLED == 'true' &&/,
     );
     expect(phpRelease.permissions).toEqual({ contents: "write" });
+    const push = phpRelease.steps!.find((step) =>
+      step.run?.includes("php/scripts/split.sh"),
+    )!;
+    expect(push.env).toEqual({
+      MIRROR_KEY: "${{ secrets.PHP_MIRROR_KEY }}",
+      TAG: "${{ needs.version.outputs.tag }}",
+    });
+    expect(push.run).toContain("-o StrictHostKeyChecking=yes");
+    expect(push.run).not.toContain("https://github.com");
   });
 
   it("runs no workflow on pull_request_target", () => {
