@@ -130,12 +130,12 @@ fn from_problem(response_status: u16, members: Map<String, Value>) -> HttpError 
                 .into_iter()
                 .filter(|(name, _)| !is_standard_member(name)),
         )
-        .assemble_unchecked(status)
+        .assemble(status)
 }
 
 fn not_a_problem(response_status: u16, message: &str) -> HttpError {
     HttpError::builder()
         .message(message)
         .expose(false)
-        .assemble_unchecked(response_error_status(response_status))
+        .assemble(response_error_status(response_status))
 }

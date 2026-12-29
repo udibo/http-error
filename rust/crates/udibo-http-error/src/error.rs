@@ -203,7 +203,7 @@ impl HttpErrorBuilder {
         Ok(self.assemble(status))
     }
 
-    fn assemble(self, status: StatusCode) -> HttpError {
+    pub(crate) fn assemble(self, status: StatusCode) -> HttpError {
         let code = status.as_u16();
         let message = self.message.unwrap_or_default();
         let expose = self.expose.unwrap_or(code < 500);
@@ -299,11 +299,12 @@ impl HttpError {
     /// assert!(error.source().is_some());
     /// ```
     pub fn from_error(error: impl Into<Box<dyn Error + Send + Sync + 'static>>) -> Self {
-        let source: Source = Arc::from(error.into());
+        let error = error.into();
         Self::builder()
-            .message(source.to_string())
+            .message(error.to_string())
             .expose(false)
-            .assemble_with_source(StatusCode::INTERNAL_SERVER_ERROR, source)
+            .source(error)
+            .assemble(StatusCode::INTERNAL_SERVER_ERROR)
     }
 
     /// The response status.
@@ -372,17 +373,6 @@ impl HttpError {
             instance: self.instance.clone(),
             extensions: self.extensions.clone(),
         }
-    }
-}
-
-impl HttpErrorBuilder {
-    fn assemble_with_source(mut self, status: StatusCode, source: Source) -> HttpError {
-        self.source = Some(source);
-        self.assemble(status)
-    }
-
-    pub(crate) fn assemble_unchecked(self, status: StatusCode) -> HttpError {
-        self.assemble(status)
     }
 }
 

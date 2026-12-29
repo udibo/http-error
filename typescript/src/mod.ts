@@ -18,7 +18,7 @@
  *
  * @module
  */
-import { STATUS_TEXT, type StatusCode } from "./status.ts";
+import { STATUS_TEXT } from "./status.ts";
 
 const DEFAULT_DETAILS: Partial<Record<number, string>> = {
   400: "The server cannot process the request due to a client error.",
@@ -73,7 +73,7 @@ const PROBLEM_DETAILS_MEMBERS: ReadonlySet<string> = new Set([
 
 function defaultTitle(status: number): string {
   return (
-    STATUS_TEXT[status as StatusCode] ??
+    STATUS_TEXT[status] ??
     (status < 500 ? "Unknown Client Error" : "Unknown Server Error")
   );
 }
