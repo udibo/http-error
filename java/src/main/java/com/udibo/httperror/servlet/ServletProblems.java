@@ -11,8 +11,6 @@ import java.util.Map;
  * Writes an {@link HttpException} to a Jakarta Servlet response.
  *
  * {@snippet class=com.udibo.httperror.snippets.Examples region=servlet}
- *
- * }
  */
 @SuppressWarnings("exports") // jakarta.servlet is optional, so it cannot be "requires transitive".
 public final class ServletProblems {

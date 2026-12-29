@@ -30,8 +30,8 @@ import java.util.regex.Pattern;
  * gradle.properties} and the install snippets in {@code README.md}, and adds a changelog section
  * listing the commits.
  *
- * <p>It prints JSON with {@code tag}, {@code version} and {@code notes}, or nothing when there is
- * nothing to release. It uses only the JDK.
+ * <p>It prints JSON with {@code tag} and {@code notes}, or nothing when there is nothing to
+ * release. It uses only the JDK.
  */
 public final class Release {
   static final String TAG_PREFIX = "java/v";
@@ -118,7 +118,6 @@ public final class Release {
   record Change(int level, String section, String subject) {}
 
   static boolean shipped(String path) {
-    if (path.contains("/src/test/") || path.contains("/src/snippets/")) return false;
     return SHIPPED.stream().anyMatch(prefix -> path.equals(prefix) || path.startsWith(prefix));
   }
 
@@ -285,14 +284,10 @@ public final class Release {
 
   public static void main(String[] args) throws Exception {
     String head = "HEAD";
-    Path root = Path.of("java");
     String repository = Optional.ofNullable(System.getenv("GITHUB_REPOSITORY")).orElse("");
-    boolean dryRun = false;
     for (int i = 0; i < args.length; i++) {
       switch (args[i]) {
-        case "--root" -> root = Path.of(args[++i]);
         case "--repository" -> repository = args[++i];
-        case "--dry-run" -> dryRun = true;
         default -> head = args[i];
       }
     }
@@ -318,31 +313,25 @@ public final class Release {
                 lines(git("diff-tree", "--root", "--no-commit-id", "--name-only", "-r", hash))));
       }
     }
-    Path propertiesPath = root.resolve("gradle.properties");
+    Path propertiesPath = Path.of("java/gradle.properties");
     String properties = Files.readString(propertiesPath);
     Version current =
         propertiesVersion(properties)
             .orElseThrow(
                 () -> new IllegalStateException("gradle.properties' version is not X.Y.Z"));
-    Path changelogPath = root.resolve("CHANGELOG.md");
+    Path changelogPath = Path.of("java/CHANGELOG.md");
     String changelog = Files.readString(changelogPath);
     Optional<Plan> found = plan(last, current, commits, changelog);
     if (found.isEmpty()) return;
     Plan release = found.get();
-    if (!dryRun && !release.prepared()) {
+    if (!release.prepared()) {
       Files.writeString(propertiesPath, withVersion(properties, release.version()));
       Files.writeString(
           changelogPath, withEntry(changelog, release, LocalDate.now(ZoneOffset.UTC), repository));
-      Path readme = root.resolve("README.md");
+      Path readme = Path.of("java/README.md");
       Files.writeString(readme, readmeWithVersion(Files.readString(readme), release.version()));
     }
     System.out.println(
-        "{\"tag\":"
-            + json(release.version().tag())
-            + ",\"version\":"
-            + json(release.version().toString())
-            + ",\"notes\":"
-            + json(release.notes())
-            + "}");
+        "{\"tag\":" + json(release.version().tag()) + ",\"notes\":" + json(release.notes()) + "}");
   }
 }

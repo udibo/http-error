@@ -7,8 +7,7 @@ repositories {
 
 // The version java/gradle.properties names, which the staged artifact carries.
 val httpErrorVersion: String =
-    providers.gradleProperty("httpErrorVersion").orNull
-        ?: Regex("(?m)^version=(\\S+)").find(file("../gradle.properties").readText())!!.groupValues[1]
+    Regex("(?m)^version=(\\S+)").find(file("../gradle.properties").readText())!!.groupValues[1]
 
 dependencies {
     implementation("com.udibo:udibo-http-error:$httpErrorVersion")
